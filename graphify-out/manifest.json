@@ -126,9 +126,9 @@
     "semantic_hash": ""
   },
   "public/app.js": {
-    "mtime": 1797257344.325733,
-    "seen": 1797257355.7176938,
-    "ast_hash": "3d51291d76f96043e7790adba97666ae",
+    "mtime": 1797262069.6168098,
+    "seen": 1797262093.4464228,
+    "ast_hash": "9e1b3f832db2662bbd8a72492e7ae382",
     "semantic_hash": ""
   },
   "public/oauth-complete.js": {
@@ -261,12 +261,6 @@
     "mtime": 1795765604.057671,
     "seen": 1795765692.2586253,
     "ast_hash": "a3500153f4578d00e4b0800a5077cabc",
-    "semantic_hash": ""
-  },
-  "output/playwright/privacy-mobile.png": {
-    "mtime": 1795765783.6193085,
-    "seen": 1797249422.2947469,
-    "ast_hash": "adbe0c9b36cb6380f2c8f4b1d7e454a6",
     "semantic_hash": ""
   },
   "lib/channel-logo.js": {
