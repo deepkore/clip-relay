@@ -2,6 +2,8 @@ import http from 'node:http';
 import {readFile} from 'node:fs/promises';
 import handler from './api/relay.js';
 const files={'/oauth-complete.html':['oauth-complete.html','text/html'],'/oauth-complete.js':['oauth-complete.js','text/javascript'],'/':['index.html','text/html'],'/app.js':['app.js','text/javascript'],'/publishing.js':['publishing.js','text/javascript'],'/style.css':['style.css','text/css']};
+for(const page of ['privacy','terms','data-deletion']) files['/'+page+'.html']=[page+'.html','text/html'];
+files['/legal.css']=['legal.css','text/css'];
 http.createServer(async(req,res)=>{
   try{
     const path=new URL(req.url,'http://localhost').pathname;

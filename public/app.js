@@ -26,7 +26,7 @@ function modal(title,html,button,fn){
 $('#close').onclick=()=>$('#modal').close();
 $('#form').onsubmit=async e=>{e.preventDefault();$('#submit').disabled=true;try{const keep=await onSubmit(Object.fromEntries(new FormData(e.target)));if(!keep)$('#modal').close();}catch(err){$('#err').textContent=err.message;}finally{$('#submit').disabled=false;}};
 function field(label,name,value='',attrs=''){return '<label>'+label+'<input name="'+name+'" value="'+esc(value)+'" '+attrs+'></label>';}
-function connect(){modal('Unlock workspace',field('Workspace admin token','token','','type="password" required autocomplete="current-password"'),'Unlock',async d=>{await api('auth/login',{token:d.token});admin=true;await reload();});}
+function connect(){modal('Unlock workspace',field('Workspace admin token','token','','type="password" required autocomplete="current-password"')+'<label class="policy-consent"><input type="checkbox" required name="policyConsent"> <span>I agree to the <a href="/privacy.html" target="_blank" rel="noopener">Privacy Policy</a> and <a href="/terms.html" target="_blank" rel="noopener">Terms of Service</a>, including the YouTube Terms of Service.</span></label>','Unlock',async d=>{await api('auth/login',{token:d.token});admin=true;await reload();});}
 async function reload(){if(!demo){const r=await api('overview');channels=r.channels;jobs=r.jobs;rewardAccounts=r.rewardAccounts || [];}render();if(!demo && admin)loadChannelLogos();}
 async function loadChannelLogos(){
  const current=channels;
