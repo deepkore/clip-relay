@@ -1,3 +1,4 @@
+import {channelLogo} from '../lib/channel-logo.js';
 import {channelCampaigns,normalizeCampaigns} from '../lib/campaigns.js';
 import {uploadNames,verifyUploads} from '../lib/uploads.js';
 import {verifyWebhook,workerPayload} from '../lib/worker-protocol.js';
@@ -280,6 +281,7 @@ async function run(req,res){
     const path='channels/'+slug;
     const old=id?await read(path):null;
     const c=old?.value || {slug};
+    if(action==='logo')return {logo:await channelLogo(c)};
     if(action==='youtube-connect') return startYouTube(slug,res);
     if(action==='instagram-connect') return startInstagram(slug,res);
     if(action==='key' || action==='revoke'){

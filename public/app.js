@@ -5,7 +5,7 @@ const paths={Overview:'<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="1
 const icon=(k,cl='')=>'<svg aria-hidden="true" class="icon '+cl+'" viewBox="0 0 24 24">'+paths[k]+'</svg>';
 const pages={overview:'Overview',channels:'Channels',rewards:'Reward accounts',activity:'Activity',keys:'API keys',guide:'API guide'};
 $('#nav').innerHTML=Object.entries(pages).map(([k,v])=>'<a href="#'+k+'">'+icon(k==='guide'?'guide':k==='rewards'?'box':v)+v+'</a>').join('');
-let demo=false,admin=false,channels=[],jobs=[],rewardAccounts=[],rewardFilter='',page='overview',activityPage=1,activityPageSize=25,onSubmit,youtubeWindow,instagramWindow;
+let demo=false,admin=false,channels=[],jobs=[],rewardAccounts=[],rewardFilter='',platformFilter='',page='overview',activityPage=1,activityPageSize=25,onSubmit,youtubeWindow,instagramWindow;
 const publisher=createPublisher({
  step:(id,platform)=>api('videos/'+id+'/publish/'+platform,{}),
  onUpdate:job=>{jobs=jobs.map(existing=>existing.id===job.id?job:existing);render();},
@@ -27,7 +27,12 @@ $('#close').onclick=()=>$('#modal').close();
 $('#form').onsubmit=async e=>{e.preventDefault();$('#submit').disabled=true;try{const keep=await onSubmit(Object.fromEntries(new FormData(e.target)));if(!keep)$('#modal').close();}catch(err){$('#err').textContent=err.message;}finally{$('#submit').disabled=false;}};
 function field(label,name,value='',attrs=''){return '<label>'+label+'<input name="'+name+'" value="'+esc(value)+'" '+attrs+'></label>';}
 function connect(){modal('Unlock workspace',field('Workspace admin token','token','','type="password" required autocomplete="current-password"'),'Unlock',async d=>{await api('auth/login',{token:d.token});admin=true;await reload();});}
-async function reload(){if(!demo){const r=await api('overview');channels=r.channels;jobs=r.jobs;rewardAccounts=r.rewardAccounts || [];}render();}
+async function reload(){if(!demo){const r=await api('overview');channels=r.channels;jobs=r.jobs;rewardAccounts=r.rewardAccounts || [];}render();if(!demo && admin)loadChannelLogos();}
+async function loadChannelLogos(){
+ const current=channels;
+ await Promise.all(current.filter(c=>c.youtube || c.instagram).map(async c=>{try{const result=await api('channels/'+c.slug+'/logo',{});c.logo=result.logo;}catch{/* Keep the default icon if the provider is unavailable. */}}));
+ if(channels===current && admin)render();
+}
 function rewardOptions(selected='',empty='No reward account'){
  return '<option value="">'+esc(empty)+'</option>'+rewardAccounts.map(a=>'<option value="'+esc(a.id)+'"'+(a.id===selected?' selected':'')+'>'+esc(a.name)+'</option>').join('');
 }
@@ -48,6 +53,7 @@ function editReward(id){
  });
 }
 function campaignRow(c={}){return '<div class="campaign-row"><label>Campaign name<input data-campaign-name value="'+esc(c.name)+'" maxlength="150" placeholder="Summer campaign" required></label><label>Campaign URL<input data-campaign-url value="'+esc(c.url)+'" type="url" placeholder="https://contentrewards.com/c/campaigns/..." required></label><button type="button" class="textbtn" data-remove-campaign>Remove campaign</button></div>';}
+function logoImage(logo){return typeof logo==='string' && /^data:image\/(png|jpeg|webp);base64,/.test(logo)?'<img src="'+esc(logo)+'" alt="" width="43" height="43" decoding="async">':icon('wave');}
 function edit(slug){
  if(!demo&&!admin)return connect();
  const c=channels.find(x=>x.slug===slug)||{};
@@ -64,13 +70,23 @@ function edit(slug){
 const flow='<section class="flow"><div class="panelHead"><h2>'+icon('route')+' Publishing pipeline</h2><span class="micro">ROUTE MAP</span></div><svg class="route" viewBox="0 0 750 162" role="img" aria-label="Agent sends video to R2, which distributes to YouTube and Instagram and delivers links to campaigns"><defs><linearGradient id="lid" x2="1" y2="1"><stop stop-color="#d8cdff"/><stop offset="1" stop-color="#8c6bff"/></linearGradient><linearGradient id="side"><stop stop-color="#795bd1"/><stop offset="1" stop-color="#b099ff"/></linearGradient></defs><g fill="none" stroke="#9884c8" stroke-width="1.5" stroke-dasharray="4 5"><path d="M84 70H315M385 70h33q14 0 14-14v-9q0-12 13-12h36m-96 35h33q14 0 14 14v9q0 12 13 12h36M596 35h15q12 0 12 12v10q0 13 14 13h20m-61 35h15q12 0 12-12V83q0-13 14-13"/></g><g fill="#b49bff"><circle cx="207" cy="70" r="3"/><circle cx="429" cy="61" r="3"/><circle cx="621" cy="91" r="3"/></g><g transform="translate(39 47)"><rect width="48" height="45" rx="11" fill="#373246" stroke="#77668c"/><path d="m13 15 7 7-7 7m11 0h10" fill="none" stroke="#d1bbff" stroke-width="3"/></g><text x="63" y="116" text-anchor="middle">LLM agent</text><text class="mini" x="63" y="131" text-anchor="middle">Upload API</text><g transform="translate(351 62)"><ellipse cy="33" rx="54" ry="14" fill="#a282ff" opacity=".12"/><path d="m-43 3 43-22 43 22v12L0 37l-43-22z" fill="url(#side)"/><path d="m-43 3 43-22 43 22L0 25z" fill="#ba9fff"/><path d="m-43 -10 43-22 43 22V2L0 24-43 2z" fill="url(#side)"/><path d="m-43-10 43-22 43 22L0 12z" fill="url(#lid)"/><path d="m-12-10 12-6 12 6-12 6z" fill="#7858ce"/></g><text x="351" y="121" text-anchor="middle">Cloudflare R2</text><text class="mini" x="351" y="137" text-anchor="middle">Channel folders</text><g fill="#393445" stroke="#71657e"><rect x="479" y="19" width="118" height="32" rx="8"/><rect x="479" y="89" width="118" height="32" rx="8"/><rect x="655" y="47" width="46" height="45" rx="11"/></g><rect x="490" y="28" width="20" height="14" rx="4" fill="#fb656f"/><path d="m498 31 6 4-6 4" fill="white"/><g stroke="#ef8fc0" fill="none" stroke-width="2"><rect x="491" y="97" width="16" height="16" rx="4"/><circle cx="499" cy="105" r="3"/></g><text x="517" y="40">YouTube</text><text x="517" y="110">Instagram</text><path d="m667 70 8 7 15-17" fill="none" stroke="#a0e8c0" stroke-width="3"/><text x="678" y="116" text-anchor="middle">Campaign</text><text class="mini" x="678" y="131" text-anchor="middle">Post link</text></svg></section>';
 function heading(title,desc,btn=''){return '<div class="heading"><div><h1>'+title+'</h1><p>'+desc+'</p></div>'+btn+'</div>';}
 const add='<button class="primary" data-add>＋ Add channel</button>';
-function cards(items){return items.length?'<div class="cards">'+items.map((c,i)=>'<button class="card" data-edit="'+esc(c.slug)+'"><div class="cardtop"><span class="logo '+(i%2?'b':'')+'">'+icon(i%2?'clap':'wave')+'</span><div><h3>'+esc(c.name)+'</h3><span class="mono">/'+esc(c.slug)+'/</span></div><span class="arrow">↗</span></div><div class="cardbottom">'+(c.youtube?'<span class="pill">'+icon('youtube','yt')+' '+(c.youtubeTitle?esc(c.youtubeTitle):'YouTube')+'</span>':'')+(c.instagram?'<span class="pill">'+icon('instagram','ig')+' '+(c.instagramTitle?esc(c.instagramTitle):'Instagram')+'</span>':'')+(!c.youtube&&!c.instagram?'<span class="pill">No publishing accounts</span>':'')+'<span class="pill">'+esc(rewardName(c.rewardAccountId))+'</span>'+((c.campaigns || c.campaignUrls)?.length?'<span class="pill">'+(c.campaigns || c.campaignUrls).length+' campaign'+((c.campaigns || c.campaignUrls).length===1?'':'s')+'</span>':'')+'</div></button>').join('')+'</div>':'<div class="box empty">Add a channel to set up its R2 folder and publishing accounts.</div>';}
+function cards(items){return items.length?'<div class="cards">'+items.map((c,i)=>'<button class="card" data-edit="'+esc(c.slug)+'"><div class="cardtop"><span class="logo '+(i%2?'b':'')+'">'+(c.logo?logoImage(c.logo):icon(i%2?'clap':'wave'))+'</span><div><h3>'+esc(c.name)+'</h3><span class="mono">/'+esc(c.slug)+'/</span></div><span class="arrow">↗</span></div><div class="cardbottom">'+(c.youtube?'<span class="pill">'+icon('youtube','yt')+' '+(c.youtubeTitle?esc(c.youtubeTitle):'YouTube')+'</span>':'')+(c.instagram?'<span class="pill">'+icon('instagram','ig')+' '+(c.instagramTitle?esc(c.instagramTitle):'Instagram')+'</span>':'')+(!c.youtube&&!c.instagram?'<span class="pill">No publishing accounts</span>':'')+'<span class="pill">'+esc(rewardName(c.rewardAccountId))+'</span>'+((c.campaigns || c.campaignUrls)?.length?'<span class="pill">'+(c.campaigns || c.campaignUrls).length+' campaign'+((c.campaigns || c.campaignUrls).length===1?'':'s')+'</span>':'')+'</div></button>').join('')+'</div>':'<div class="box empty">Add a channel to set up its R2 folder and publishing accounts.</div>';}
 function statusBadge(status){
  const tones={Delivered:'success',Published:'success',Uploaded:'success','Awaiting submission':'pending','Awaiting publication':'pending','Awaiting publish':'pending','Awaiting upload':'pending',Scheduled:'scheduled',Publishing:'progress',Submitting:'progress','Processing on YouTube':'progress','Check submission':'warning','Needs attention':'error','Submission failed':'error'};
  const tone=Object.hasOwn(tones,status)?tones[status]:'neutral';
  return '<span class="tag status-'+tone+'">'+esc(status)+'</span>';
 }
-function table(items){const rows=items.flatMap(j=>Object.entries(j.targets).map(([p,d])=>{
+function uploadDate(value){
+ const date=value?new Date(value):null;
+ if(!date || !Number.isFinite(date.getTime()))return '<span class="sub">—</span>';
+ return '<time datetime="'+date.toISOString()+'">'+esc(date.toLocaleString(undefined,{year:'numeric',month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}))+'</time>';
+}
+function activityChannel(slug){
+ const channel=channels.find(c=>c.slug===slug);
+ return '<span class="activity-channel"><span class="logo">'+logoImage(channel?.logo)+'</span><span>'+esc(channel?.name || slug)+'</span></span>';
+}
+function platformFilterControl(){return '<label>Platform <select id="platformFilter">'+[['','All platforms'],['youtube','YouTube'],['instagram','Instagram']].map(([value,label])=>'<option value="'+value+'"'+(platformFilter===value?' selected':'')+'>'+label+'</option>').join('')+'</select></label>';}
+function table(items,platform=''){const rows=items.flatMap(j=>Object.entries(j.targets).filter(([p])=>!platform || p===platform).map(([p,d])=>{
   const showProgress=!d.error && ['Publishing','Processing on YouTube','Uploaded'].includes(d.status);
   const uploadPct=(Number.isFinite(d.uploadedBytes) && d.totalBytes && d.uploadedBytes<d.totalBytes)?Math.floor(d.uploadedBytes/d.totalBytes*100):100;
   const uploadSub=showProgress?(uploadPct<100?'<small class="sub">Publishing '+uploadPct+'%</small>':'<small class="sub">Publish 100%</small>'):'';
@@ -90,8 +106,8 @@ function table(items){const rows=items.flatMap(j=>Object.entries(j.targets).map(
     : (!demo && d.needsPermalink ? '<button class="textbtn" data-link="'+j.id+'">Attach link</button>' : '<span class="sub">—</span>');
   const submissionErrors = (d.submissions || []).filter(s=>s.error && s.status!=='Delivered').map(s=>'<small class="sub">'+esc(s.error)+'</small>').join('');
   const actionCell = submissionErrors+((d.submissions || []).some(s=>s.status==='Awaiting submission')?'<small class="sub">'+(d.homeDelivery?.accepted?'Home PC queued':esc(d.homeDelivery?.error || 'Ready to send to home PC'))+' <button class="textbtn" data-dispatch="'+j.id+'/'+p+'">Send to home PC</button></small>':'')+publishBtn;
-  return '<tr><td>'+esc(j.title)+'</td><td>'+esc(j.channel)+'</td><td>'+esc(p==='youtube'?'YouTube':'Instagram')+'</td><td>'+statusBadge(d.status)+uploadSub+(d.error?'<small class="sub">'+esc(d.error)+'</small>':'')+'</td><td>'+campaignCell+'</td><td>'+postLinkCell+'</td><td>'+actionCell+'</td></tr>';
-}));return '<div class="box">'+(rows.length?'<table class="table"><thead><tr><th>Video</th><th>Channel</th><th>Platform</th><th>Status</th><th>Campaign</th><th>Post link</th><th>Actions</th></tr></thead><tbody>'+rows.join('')+'</tbody></table>':'<p class="empty">Videos appear here when your agent requests an upload.</p>')+'</div>';}
+  return '<tr><td>'+esc(j.title)+'</td><td>'+uploadDate(j.created)+'</td><td>'+activityChannel(j.channel)+'</td><td>'+'<span class="activity-platform">'+icon(p,p==='youtube'?'yt':'ig')+esc(p==='youtube'?'YouTube':'Instagram')+'</span>'+'</td><td>'+statusBadge(d.status)+uploadSub+(d.error?'<small class="sub">'+esc(d.error)+'</small>':'')+'</td><td>'+campaignCell+'</td><td>'+postLinkCell+'</td><td>'+actionCell+'</td></tr>';
+}));return '<div class="box">'+(rows.length?'<table class="table"><thead><tr><th>Video</th><th>Upload requested</th><th>Channel</th><th>Platform</th><th>Status</th><th>Campaign</th><th>Post link</th><th>Actions</th></tr></thead><tbody>'+rows.join('')+'</tbody></table>':'<p class="empty">Videos appear here when your agent requests an upload.</p>')+'</div>';}
 function section(name,link,label){return '<div class="sectionhead"><h2>'+name+'</h2>'+(link?'<a class="textbtn" href="#'+link+'">'+label+' →</a>':'')+'</div>';}
 const stat=(label,value,k,cl)=>'<div class="stat"><span>'+label+'</span><strong>'+value+'</strong><i class="swatch '+cl+'">'+icon(k)+'</i></div>';
 function render(){
@@ -103,7 +119,7 @@ function render(){
  else if(page==='overview')html=heading('Publishing overview','Monitor your channels, video uploads, and campaign deliveries.',add)+flow+'<div class="stats">'+stat('Channels',channels.length,'Channels','')+stat('Video uploads',jobs.length,'box','teal')+stat('Campaign deliveries',jobs.flatMap(j=>Object.values(j.targets)).flatMap(d=>d.submissions?.length?d.submissions:[d]).filter(s=>s.status==='Delivered').length,'send','amber')+'</div>'+section('Your channels','channels','View channels')+cards(channels.slice(0,4))+section('Recent activity','activity','View activity')+table(jobs.slice(0,4));
  else if(page==='channels')html=heading('Channels','Manage channel folders, publishing accounts, and rewards campaigns.',add)+rewardFilterControl()+section('Channel directory')+cards(channels.filter(c=>!rewardFilter || c.rewardAccountId===rewardFilter));
  else if(page==='activity'){
-  const filtered=jobs.filter(j=>!rewardFilter || j.rewardAccountId===rewardFilter);
+  const filtered=jobs.filter(j=>(!rewardFilter || j.rewardAccountId===rewardFilter) && (!platformFilter || Object.hasOwn(j.targets,platformFilter)));
   const pageSize=activityPageSize;
   const totalPages=Math.max(1,Math.ceil(filtered.length/pageSize));
   if(activityPage>totalPages)activityPage=totalPages;
@@ -114,7 +130,7 @@ function render(){
     ? Array.from({length:totalPages},(_,i)=>i+1).map(p=>'<button type="button" class="'+(p===activityPage?'primary':'secondary')+'" data-page-num="'+p+'">'+p+'</button>').join('')
     : '<span>Page '+activityPage+' of '+totalPages+'</span>';
   const pager='<div class="pagination"><span>Showing '+(filtered.length?start+1:0)+'–'+Math.min(start+pageSize,filtered.length)+' of '+filtered.length+' videos</span><div class="pages"><label class="pagesize">Per page: <select id="activityPageSize"><option value="10"'+(pageSize===10?' selected':'')+'>10</option><option value="25"'+(pageSize===25?' selected':'')+'>25</option><option value="50"'+(pageSize===50?' selected':'')+'>50</option><option value="100"'+(pageSize===100?' selected':'')+'>100</option></select></label><button type="button" class="secondary" data-page="prev"'+(activityPage<=1?' disabled':'')+'>Previous</button>'+pageBtns+'<button type="button" class="secondary" data-page="next"'+(activityPage>=totalPages?' disabled':'')+'>Next</button></div></div>';
-  html=heading('Publishing activity','Track each video from agent upload to campaign delivery.','<button class="secondary" data-refresh>Refresh</button>')+rewardFilterControl()+section('Video history')+table(paged)+pager;
+  html=heading('Publishing activity','Track each video from agent upload to campaign delivery.','<button class="secondary" data-refresh>Refresh</button>')+'<div class="activity-filters">'+rewardFilterControl()+platformFilterControl()+'</div>'+section('Video history')+table(paged,platformFilter)+pager;
  }
  else if(page==='rewards')html=heading('Reward accounts','Group your YouTube channels under the Content Rewards account that owns them.','<button class="primary" data-add-reward>＋ Add reward account</button>')+'<div class="box docs">'+(rewardAccounts.length?rewardAccounts.map(a=>'<section><h3>'+esc(a.name)+'</h3>'+rewardProfileStatus(a)+'<p>Content Rewards · '+channels.filter(c=>c.rewardAccountId===a.id).length+' channels</p><p>Home worker: '+(a.worker?.online?'Online · '+esc(a.worker.state):'Offline')+(a.worker?.lastSeen?' · Last seen '+esc(new Date(a.worker.lastSeen).toLocaleString()):'')+'</p><p>On the worker, sign in to this account using:</p><pre>npm run login -- '+esc(a.id)+'</pre><p>Use this profile only for '+esc(a.name)+'.</p><button class="secondary" data-edit-reward="'+esc(a.id)+'">Edit name</button></section>').join(''):'<p>Add a reward account, sign in on the worker, then assign channels to it.</p>')+'</div>';
  else if(page==='keys')html=heading('Agent API keys','Issue a separate upload and publishing key for each channel.')+section('Channel access')+'<div class="box">'+(channels.length?'<table class="table"><thead><tr><th>Channel</th><th>Key status</th><th>Actions</th></tr></thead><tbody>'+channels.map(c=>'<tr><td>'+esc(c.name)+'</td><td>'+ (c.agentKey?'Active':'No key')+'</td><td><button class="secondary" data-key="'+esc(c.slug)+'">'+(c.agentKey?'Rotate key':'Create key')+'</button> '+(c.agentKey?'<button class="textbtn" data-revoke="'+esc(c.slug)+'">Revoke</button>':'')+'</td></tr>').join('')+'</tbody></table>':'<p class="empty">Create a channel first.</p>')+'</div>';
@@ -136,7 +152,7 @@ document.addEventListener('click',async e=>{
  if(a.page==='prev'){activityPage=Math.max(1,activityPage-1);render();return;}
  if(a.page==='next'){activityPage++;render();return;}
  if(a.pageNum){activityPage=Number(a.pageNum)||1;render();return;}
- if('logout'in a){await api('auth/logout',{});admin=false;channels=[];jobs=[];rewardAccounts=[];rewardFilter='';render();}
+ if('logout'in a){await api('auth/logout',{});admin=false;channels=[];jobs=[];rewardAccounts=[];rewardFilter='';platformFilter='';render();}
  if(a.youtube){
   if(demo){
     const setup=await api('status');
@@ -205,6 +221,7 @@ window.addEventListener('message',async event=>{
 });
 document.addEventListener('change',e=>{
  if(e.target.id==='rewardFilter'){rewardFilter=e.target.value;activityPage=1;render();}
+ if(e.target.id==='platformFilter'){platformFilter=e.target.value;activityPage=1;render();}
  if(e.target.id==='activityPageSize'){activityPageSize=Number(e.target.value)||25;activityPage=1;render();}
 });
 setInterval(()=>{if(admin && page==='rewards' && !$('#modal').open)reload().catch(()=>{});},30000);

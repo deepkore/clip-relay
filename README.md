@@ -160,7 +160,7 @@ Open http://127.0.0.1:3000. Without the required environment settings, the dashb
 | R2_ACCOUNT_ID, R2_BUCKET | Cloudflare account ID and private bucket name. |
 | R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY | Bucket-scoped S3 credentials. |
 | GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET | Web OAuth client for the Connect YouTube flow. |
-| APP_URL | Exact application origin, such as https://your-app.vercel.app. Used for the OAuth callback. |
+| APP_URL | Exact application origin: https://clip-relay-one.vercel.app. Used for the OAuth callback. |
 | META_GRAPH_VERSION | Facebook Graph API version supported by your Meta app. Defaults to v23.0. |
 | CAMPAIGN_WEBHOOK_HOSTS | Comma-separated exact HTTPS hostnames allowed to receive campaign payloads. Used only for the optional webhook integration. |
 
