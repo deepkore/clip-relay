@@ -237,7 +237,7 @@ See [API_DOCUMENTATION.md](API_DOCUMENTATION.md) for the complete endpoint refer
 
 Send `Authorization: Bearer <channel key>` to the ClipRelay API. For JSON bodies, send `Content-Type: application/json`.
 
-1. `POST /api/v1/videos` with a stable UUID in `Idempotency-Key` and a JSON body such as `{"channel":"podpulse","title":"Episode highlight","description":"A moment from the show","youtubeDescription":"YouTube description","instagramDescription":"Instagram description","campaignName":"summer-campaign","videoFileName":"clip.mp4","thumbnailFileName":"cover.jpg","platforms":["youtube","instagram"]}`. The response includes `id`, `objectKey`, `uploadUrl`, `headers`, and `platforms`.
+1. `POST /api/v1/videos` with a stable UUID in `Idempotency-Key` and a JSON body such as `{"channel":"podpulse","title":"Episode highlight","youtubeDescription":"YouTube description","instagramDescription":"Instagram description","campaignName":"summer-campaign","videoFileName":"clip.mp4","thumbnailFileName":"cover.jpg","platforms":["youtube","instagram"]}`. The response includes `id`, `objectKey`, `uploadUrl`, `headers`, and `platforms`.
 2. `PUT` the raw MP4 bytes to `uploadUrl` with exactly the returned upload headers. Omit the ClipRelay bearer token. A 412 on retry means an object already exists for that request.
 3. For each requested platform, call `POST /api/v1/videos/{id}/publish/{platform}` repeatedly. Send an empty JSON object. One call advances one step, including up to 8 MiB of a YouTube resumable upload. Wait 10 seconds between steps and back off on transient failures. The example drives these steps automatically.
 4. `GET /api/v1/videos/{id}` returns per-platform state, errors, and post URLs. Terminal successes are **Delivered**, **Published**, and **Awaiting submission**. For browser campaigns, **Awaiting submission** hands the post to the Playwright worker. **Check submission** requires checking the campaign receipt in Activity. If an Instagram publish response is lost, verify the published Reel and attach its permalink in Activity before continuing. The dashboard also allows advancing a step manually.
@@ -268,7 +268,6 @@ Create one job per video with the same saved `Idempotency-Key` UUID on every ret
 {
   "channel": "podpulse",
   "title": "Episode highlight",
-  "description": "An episode highlight about the topic.",
   "instagramDescription": "Watch this highlight! #clips",
   "youtubeDescription": "An extended description for YouTube.",
   "campaignName": "summer-campaign",
@@ -290,7 +289,7 @@ Read the persistent log with `GET /api/v1/uploads/{uploadId}` or `GET /api/v1/vi
 
 Run `npm run db:setup` to add the upload-log table before restarting the API. The example agent supports `CAMPAIGN_NAME` and `THUMBNAIL_FILE` environment variables, uploads both files, verifies completion, then publishes. Keep `VIDEO_REQUEST_ID` unchanged on retries.
 
-`description` (up to 5,000 characters), `youtubeDescription` (up to 5,000 characters), `instagramDescription` (up to 2,200 characters), `campaignName` (up to 150 characters), `videoFileName` (must end in `.mp4`), and `thumbnailFileName` (must end in `.jpg`) are all strictly required for creating video jobs via `POST /api/v1/videos`. The example agent (`examples/post-video.js`) reads them via CLI arguments and environment variables (`CAMPAIGN_NAME`, `THUMBNAIL_FILE`, `VIDEO_DESCRIPTION`, `INSTAGRAM_DESCRIPTION`, `YOUTUBE_DESCRIPTION`).
+`youtubeDescription` (up to 5,000 characters), `instagramDescription` (up to 2,200 characters), `campaignName` (up to 150 characters), `videoFileName` (must end in `.mp4`), and `thumbnailFileName` (must end in `.jpg`) are all strictly required for creating video jobs via `POST /api/v1/videos`. The example agent (`examples/post-video.js`) reads them via CLI arguments and environment variables (`CAMPAIGN_NAME`, `THUMBNAIL_FILE`, `INSTAGRAM_DESCRIPTION`, `YOUTUBE_DESCRIPTION`).
 
 New videos select one configured campaign using `campaignName`. A legacy `campaignUrl` string is still accepted, but must match the selected name if both are supplied. Omitting both selects the channel's sole campaign; channels with several campaigns require a selection. A legacy `campaignUrls` array is accepted only with zero or one URL; multiple selections and sending both fields are rejected. Existing multi-campaign jobs remain readable and resumable.
 
@@ -302,4 +301,4 @@ Channel create/edit requests accept named campaigns:
 
 Channel settings provide Add campaign and Remove campaign controls with separate name and URL inputs. Names and URLs must each be unique within a channel. Existing URL-only configurations are presented with names derived from their URL slugs and can be renamed. New jobs capture the resolved URL; retries and existing jobs retain their original mapping after channel edits. No database schema migration is needed.
 
-`hookText` and `caption` are no longer required, stored for new jobs, or returned by the video API. Older clients may still send them; they are ignored. Publishing uses `youtubeDescription` and `instagramDescription`. Existing jobs retain their legacy caption fallback so they remain publishable.
+`hookText`, `caption`, and the general `description` are no longer required, stored for new jobs, or returned by the video API. Older clients may still send them; they are ignored. Publishing uses `youtubeDescription` and `instagramDescription`. Existing jobs retain their legacy caption fallback so they remain publishable.

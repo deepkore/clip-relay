@@ -7,12 +7,11 @@ const [channel, file, thumbnailFileArg, campaignNameArg, title]=process.argv.sli
 const {RELAY_URL,CHANNEL_API_KEY}=process.env;
 const thumbnailFile=thumbnailFileArg || process.env.THUMBNAIL_FILE;
 const campaignName=campaignNameArg || process.env.CAMPAIGN_NAME;
-const description=process.env.VIDEO_DESCRIPTION || '';
 const instagramDescription=process.env.INSTAGRAM_DESCRIPTION || '';
-const youtubeDescription=process.env.YOUTUBE_DESCRIPTION || description || '';
+const youtubeDescription=process.env.YOUTUBE_DESCRIPTION || '';
 
-if(!channel || !file || !thumbnailFile || !campaignName || !title || !description || !instagramDescription || !youtubeDescription || !RELAY_URL || !CHANNEL_API_KEY) {
-  throw Error('Set RELAY_URL and CHANNEL_API_KEY, then run:\nnode examples/post-video.js <channel> <file.mp4> <thumb.jpg> <campaignName> "<title>"\nOr supply them via THUMBNAIL_FILE, CAMPAIGN_NAME, VIDEO_DESCRIPTION, INSTAGRAM_DESCRIPTION, YOUTUBE_DESCRIPTION environment variables.');
+if(!channel || !file || !thumbnailFile || !campaignName || !title || !instagramDescription || !youtubeDescription || !RELAY_URL || !CHANNEL_API_KEY) {
+  throw Error('Set RELAY_URL and CHANNEL_API_KEY, then run:\nnode examples/post-video.js <channel> <file.mp4> <thumb.jpg> <campaignName> "<title>"\nOr supply them via THUMBNAIL_FILE, CAMPAIGN_NAME, INSTAGRAM_DESCRIPTION, YOUTUBE_DESCRIPTION environment variables.');
 }
 const id=process.env.VIDEO_REQUEST_ID || randomUUID();
 console.log('Request ID:',id,'— reuse as VIDEO_REQUEST_ID to resume this video.');
@@ -29,7 +28,6 @@ if(!thumbnail.size || thumbnail.size>10*1024**2)throw Error('Provide a JPG betwe
 const job=await call('videos',{
   channel,
   title,
-  description,
   instagramDescription,
   youtubeDescription,
   campaignName,

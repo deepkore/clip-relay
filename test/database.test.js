@@ -32,7 +32,7 @@ test('PostgreSQL persists metadata, encrypts credentials and rejects stale write
   assert.equal(await createUploadLog(upload,client),uploadId);
   assert.equal((await readUploadLog(uploadId,client)).status,'pending');
   assert.equal(Object.hasOwn(await readUploadLog(uploadId,client),'hookText'),false);
-  assert.equal((await readUploadLog(uploadId,client)).description,'Description');
+  assert.equal(Object.hasOwn(await readUploadLog(uploadId,client),'description'),false);
   assert.equal((await readUploadLog(uploadId,client)).instagramDescription,'Instagram');
   assert.equal((await readUploadLog(uploadId,client)).youtubeDescription,'YouTube');
   await assert.rejects(createUploadLog({...upload,hookText:'Changed'},client),{status:409});

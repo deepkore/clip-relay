@@ -44,7 +44,6 @@ Content-Type: application/json
 | `campaignName` | string | **Yes** | 150 chars | Name of the campaign configured on this channel (e.g. `"summer-campaign"`). |
 | `videoFileName` | string | **Yes** | 150 chars | Custom video filename stored in R2. Must end in `.mp4` (e.g. `"clip-001.mp4"`). |
 | `thumbnailFileName` | string | **Yes** | 150 chars | Custom thumbnail filename stored in R2. Must end in `.jpg` (e.g. `"cover-001.jpg"`). |
-| `description` | string | **Yes** | 5,000 chars | General video description metadata. |
 | `youtubeDescription` | string | **Yes** | 5,000 chars | Description posted to YouTube. |
 | `instagramDescription` | string | **Yes** | 2,200 chars | Description posted as the Instagram Reel caption. |
 | `platforms` | string[] | No | 2 items | Optional array of target platforms: `["youtube"]`, `["instagram"]`, or `["youtube", "instagram"]`. Defaults to all connected platforms on the channel. |
@@ -55,7 +54,6 @@ Content-Type: application/json
 {
   "channel": "podpulse",
   "title": "5 Productivity Hacks That Actually Work",
-  "description": "Comprehensive productivity breakdown for modern creators.",
   "youtubeDescription": "Here are 5 science-backed productivity hacks that will save you 10+ hours a week.\n\nSubscribe for more weekly tips!\n#shorts #productivity #efficiency",
   "instagramDescription": "Which hack is your favorite? Save this Reel for later! 💡 #productivitytips #focus #lifehacks",
   "campaignName": "summer-campaign",
@@ -72,7 +70,6 @@ Content-Type: application/json
   "uploadId": "f768b940-1234-4a56-b789-0abcdef12345",
   "campaignName": "summer-campaign",
   "campaignUrl": "https://contentrewards.com/c/campaigns/summer",
-  "description": "Comprehensive productivity breakdown for modern creators.",
   "instagramDescription": "Which hack is your favorite? Save this Reel for later! 💡 #productivitytips #focus #lifehacks",
   "youtubeDescription": "Here are 5 science-backed productivity hacks...",
   "objectKey": "podpulse/summer-campaign/productivity-hack-01.mp4",

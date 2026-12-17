@@ -54,7 +54,7 @@ function targetView(job,d) {
 const publicChannel=c=>({name:c.name,slug:c.slug,rewardAccountId:c.rewardAccountId,campaign:c.campaign,campaigns:channelCampaigns(c),campaignUrls:campaignList(c),campaignUrl:campaignList(c).length===1?campaignList(c)[0]:undefined,webhook:c.webhook,instagramId:c.instagramId,youtube:!!c.youtube,youtubeTitle:c.youtubeTitle,youtubeChannelId:c.youtubeChannelId,instagram:!!c.instagram,instagramTitle:c.instagramTitle,agentKey:!!c.agentKey,webhookToken:!!c.webhookToken});
 function publicJob(j){
   const campaignUrls=campaignList(j);
-  return {id:j.id,title:j.title,description:j.description || '',instagramDescription:j.instagramDescription || '',youtubeDescription:j.youtubeDescription || '',channel:j.channel,rewardAccountId:j.rewardAccountId,rewardPlatform:j.rewardPlatform,key:j.key,uploadId:j.uploadId,thumbnailKey:j.thumbnailKey,campaignName:j.campaignName,created:j.created,scheduledAt:j.scheduledAt,campaign:j.campaign,campaignUrls,campaignUrl:campaignUrls.length===1?campaignUrls[0]:undefined,targets:Object.fromEntries(Object.entries(j.targets).map(([p,d])=>[p,targetView(j,d)]))};
+  return {id:j.id,title:j.title,instagramDescription:j.instagramDescription || '',youtubeDescription:j.youtubeDescription || '',channel:j.channel,rewardAccountId:j.rewardAccountId,rewardPlatform:j.rewardPlatform,key:j.key,uploadId:j.uploadId,thumbnailKey:j.thumbnailKey,campaignName:j.campaignName,created:j.created,scheduledAt:j.scheduledAt,campaign:j.campaign,campaignUrls,campaignUrl:campaignUrls.length===1?campaignUrls[0]:undefined,targets:Object.fromEntries(Object.entries(j.targets).map(([p,d])=>[p,targetView(j,d)]))};
 }
 async function run(req,res){
   const url=new URL(req.url,'http://localhost');
@@ -327,8 +327,6 @@ async function run(req,res){
     const c=(await read('channels/'+channel)).value;
     if(!body.title || typeof body.title!=='string' || !body.title.trim()) throw fail(400,'title is required.');
     const title=string(body.title,100,'video title');
-    if(!body.description || typeof body.description!=='string' || !body.description.trim()) throw fail(400,'description is required.');
-    const description=string(body.description,5000,'description');
     if(!body.instagramDescription || typeof body.instagramDescription!=='string' || !body.instagramDescription.trim()) throw fail(400,'instagramDescription is required.');
     const instagramDescription=string(body.instagramDescription,2200,'instagramDescription');
     if(!body.youtubeDescription || typeof body.youtubeDescription!=='string' || !body.youtubeDescription.trim()) throw fail(400,'youtubeDescription is required.');
@@ -343,7 +341,7 @@ async function run(req,res){
     if(requested && requested.length>1)throw fail(400,'A video can belong to only one campaign. Send campaignUrl.');
     const path='jobs/'+jobId;
     const verifyExisting=prev=>{
-      if(prev.channel!==channel || prev.title!==title || (prev.description || '')!==description || (prev.instagramDescription || '')!==instagramDescription || (prev.youtubeDescription || '')!==youtubeDescription || Object.keys(prev.targets).sort().join()!==[...new Set(targets)].sort().join() ||
+      if(prev.channel!==channel || prev.title!==title || (prev.instagramDescription || '')!==instagramDescription || (prev.youtubeDescription || '')!==youtubeDescription || Object.keys(prev.targets).sort().join()!==[...new Set(targets)].sort().join() ||
         (requested && requested.toSorted().join()!==campaignList(prev).toSorted().join()) ||
         (names && (prev.campaignName?.toLowerCase()!==names.campaignName.toLowerCase() || (names.videoFileName!==undefined && prev.videoFileName!==names.videoFileName) || prev.thumbnailFileName!==names.thumbnailFileName))) throw fail(409,'Idempotency key already used.');
       return prev;
@@ -370,11 +368,11 @@ async function run(req,res){
       const thumbnailFileName=names.thumbnailFileName;
       const key=channel+'/'+campaignName+'/'+videoFileName;
       const thumbnailKey=thumbnailFileName?channel+'/'+campaignName+'/'+thumbnailFileName:undefined;
-      const uploadId=await createUploadLog({requestId:jobId,channel,campaignName,videoKey:key,thumbnailKey,description,instagramDescription,youtubeDescription});
-      job={rewardAccountId:c.rewardAccountId,rewardPlatform:c.rewardAccountId?'contentrewards':undefined,id:jobId,title,description,instagramDescription,youtubeDescription,channel,created:new Date().toISOString(),targets:Object.fromEntries(targets.map(p=>[p,{}])),key,thumbnailKey,uploadId,campaignName,videoFileName,thumbnailFileName,campaign:c.campaign,campaignUrls,webhook:c.webhook,webhookToken:c.webhookToken};
+      const uploadId=await createUploadLog({requestId:jobId,channel,campaignName,videoKey:key,thumbnailKey,instagramDescription,youtubeDescription});
+      job={rewardAccountId:c.rewardAccountId,rewardPlatform:c.rewardAccountId?'contentrewards':undefined,id:jobId,title,instagramDescription,youtubeDescription,channel,created:new Date().toISOString(),targets:Object.fromEntries(targets.map(p=>[p,{}])),key,thumbnailKey,uploadId,campaignName,videoFileName,thumbnailFileName,campaign:c.campaign,campaignUrls,webhook:c.webhook,webhookToken:c.webhookToken};
       try{await save(path,job);}catch(e){if(e.status!==409)throw e;job=verifyExisting((await read(path)).value);}
     }
-    return {id:jobId,uploadId:job.uploadId,campaignName:job.campaignName,campaignUrl:campaignList(job)[0] || null,description:job.description || '',instagramDescription:job.instagramDescription || '',youtubeDescription:job.youtubeDescription || '',thumbnail:job.thumbnailKey?{objectKey:job.thumbnailKey,uploadUrl:await uploadURL(job.thumbnailKey,'image/jpeg'),headers:{'Content-Type':'image/jpeg','If-None-Match':'*'}}:undefined,objectKey:job.key,uploadUrl:await uploadURL(job.key),headers:{'Content-Type':'video/mp4','If-None-Match':'*'},platforms:targets};
+    return {id:jobId,uploadId:job.uploadId,campaignName:job.campaignName,campaignUrl:campaignList(job)[0] || null,instagramDescription:job.instagramDescription || '',youtubeDescription:job.youtubeDescription || '',thumbnail:job.thumbnailKey?{objectKey:job.thumbnailKey,uploadUrl:await uploadURL(job.thumbnailKey,'image/jpeg'),headers:{'Content-Type':'image/jpeg','If-None-Match':'*'}}:undefined,objectKey:job.key,uploadUrl:await uploadURL(job.key),headers:{'Content-Type':'video/mp4','If-None-Match':'*'},platforms:targets};
   }
   if(group==='videos' && uuid.test(id || '')){
     const path='jobs/'+id;
