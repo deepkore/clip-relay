@@ -80,7 +80,7 @@ function statusBadge(status){
  const tone=Object.hasOwn(tones,status)?tones[status]:'neutral';
  return '<span class="tag status-'+tone+'">'+esc(status)+'</span>';
 }
-function uploadDate(value){
+function publishDate(value){
  const date=value?new Date(value):null;
  if(!date || !Number.isFinite(date.getTime()))return '<span class="sub">—</span>';
  return '<time datetime="'+date.toISOString()+'">'+esc(date.toLocaleString(undefined,{year:'numeric',month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}))+'</time>';
@@ -110,8 +110,8 @@ function table(items,platform=''){const rows=items.flatMap(j=>Object.entries(j.t
     : (!demo && d.needsPermalink ? '<button class="textbtn" data-link="'+j.id+'">Attach link</button>' : '<span class="sub">—</span>');
   const submissionErrors = (d.submissions || []).filter(s=>s.error && s.status!=='Delivered').map(s=>'<small class="sub">'+esc(s.error)+'</small>').join('');
   const actionCell = submissionErrors+((d.submissions || []).some(s=>s.status==='Awaiting submission')?'<small class="sub">'+(d.homeDelivery?.accepted?'Home PC queued':esc(d.homeDelivery?.error || 'Ready to send to home PC'))+' <button class="textbtn" data-dispatch="'+j.id+'/'+p+'">Send to home PC</button></small>':'')+publishBtn;
-  return '<tr><td>'+esc(j.title)+'</td><td>'+uploadDate(j.created)+'</td><td>'+activityChannel(j.channel)+'</td><td>'+'<span class="activity-platform">'+icon(p,p==='youtube'?'yt':'ig')+esc(p==='youtube'?'YouTube':'Instagram')+'</span>'+'</td><td>'+statusBadge(d.status)+uploadSub+(d.error?'<small class="sub">'+esc(d.error)+'</small>':'')+'</td><td>'+campaignCell+'</td><td>'+postLinkCell+'</td><td>'+actionCell+'</td></tr>';
-}));return '<div class="box">'+(rows.length?'<table class="table"><thead><tr><th>Video</th><th>Upload requested</th><th>Channel</th><th>Platform</th><th>Status</th><th>Campaign</th><th>Post link</th><th>Actions</th></tr></thead><tbody>'+rows.join('')+'</tbody></table>':'<p class="empty">Videos appear here when your agent requests an upload.</p>')+'</div>';}
+  return '<tr><td>'+esc(j.title)+'</td><td>'+publishDate(d.publishedAt)+'</td><td>'+activityChannel(j.channel)+'</td><td>'+'<span class="activity-platform">'+icon(p,p==='youtube'?'yt':'ig')+esc(p==='youtube'?'YouTube':'Instagram')+'</span>'+'</td><td>'+statusBadge(d.status)+uploadSub+(d.error?'<small class="sub">'+esc(d.error)+'</small>':'')+'</td><td>'+campaignCell+'</td><td>'+postLinkCell+'</td><td>'+actionCell+'</td></tr>';
+}));return '<div class="box">'+(rows.length?'<table class="table"><thead><tr><th>Video</th><th>Publish date</th><th>Channel</th><th>Platform</th><th>Status</th><th>Campaign</th><th>Post link</th><th>Actions</th></tr></thead><tbody>'+rows.join('')+'</tbody></table>':'<p class="empty">Videos appear here when your agent requests an upload.</p>')+'</div>';}
 function section(name,link,label){return '<div class="sectionhead"><h2>'+name+'</h2>'+(link?'<a class="textbtn" href="#'+link+'">'+label+' →</a>':'')+'</div>';}
 const stat=(label,value,k,cl)=>'<div class="stat"><span>'+label+'</span><strong>'+value+'</strong><i class="swatch '+cl+'">'+icon(k)+'</i></div>';
 function render(){

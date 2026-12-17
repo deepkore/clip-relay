@@ -329,7 +329,10 @@ test('signed workers are account-scoped and lease protected',async()=>{
  assert.equal((await call('overview',admin)).data.rewardAccounts.find(a=>a.id==='owner-a').worker.hasBrowserProfile,null);
  assert.equal((await call('worker/heartbeat',key,{instance,state:'idle',hasBrowserProfile:false})).code,200);
  assert.equal((await call('overview',admin)).data.rewardAccounts.find(a=>a.id==='owner-a').worker.hasBrowserProfile,false);
- assert.equal((await call('worker/heartbeat',key,{instance,state:'idle',hasBrowserProfile:true})).code,200);
+ assert.equal((await call('worker/heartbeat',key,{instance,state:'idle',hasBrowserProfile:true,tunnelUrl:'https://owner-a.trycloudflare.com'})).code,200);
+ assert.equal(records.get('workers/owner-a').value.tunnelUrl,'https://owner-a.trycloudflare.com');
+ assert.equal((await call('worker/heartbeat',key,{instance,tunnelUrl:'http://127.0.0.1'})).code,400);
+ assert.equal(records.get('workers/owner-a').value.tunnelUrl,'https://owner-a.trycloudflare.com');
  assert.equal((await call('worker/heartbeat',key,{instance:randomUUID()})).code,409);
  assert.equal((await call('overview',key)).code,403);
  assert.equal((await call('videos',key,{channel:'owner-first'})).code,403);

@@ -81,21 +81,66 @@ These are all scripts currently defined in `package.json`:
 | `npm run dev` | Start the local dashboard and API; loads `.env` if present. | Local development; keep its terminal running. |
 | `npm run db:setup` | Create the PostgreSQL records table and index if missing; requires `.env`. | Before first live use of a database. |
 | `npm --prefix home-worker run login -- <reward-account-id>` | Open the account's persistent browser profile for interactive sign-in. | Once per reward account, or when its login expires. |
+| `npm --prefix home-worker start` | Start the worker and its Cloudflare Quick Tunnel. | Manual operation after installing cloudflared. |
+| `npm --prefix home-worker run check` | Verify signed worker-to-server connectivity without submitting clips. | Worker setup; stop the running worker first. |
+| `npm --prefix home-worker run install:startup` | Install and start the Windows sign-in task for the worker and cloudflared. | Automatic operation after manual setup succeeds. |
 | `npm test` | Run automated tests with simulated publishing providers and optional test-database coverage. | Verification after code changes. |
 
 The standalone worker handles browser submission automatically after publication. New Instagram account setup remains deferred.
 
-`npm ci --include=dev` installs dependencies and is an npm built-in, not a project script. There are no `npm run build`, `npm start`, or `npm run deploy` scripts; Vercel serves `public` and the API using `vercel.json`. Run the Playwright worker on your computer or a VPS with persistent browser profiles.
+`npm ci --include=dev` installs dependencies and is an npm built-in, not a project script. The root package has no `npm run build`, `npm start`, or `npm run deploy` scripts; Vercel serves `public` and the API using `vercel.json`. Run the Playwright worker on your computer or a VPS with persistent browser profiles.
 
 ## Standalone home worker
 
-The browser worker is now a separate application in [home-worker](home-worker/README.md). It has its own package, environment file, startup task and tests, and can be copied to another PC without the server code. See that README for direct IP setup and migration.
+The browser worker is now a separate application in [home-worker](home-worker/README.md). It has its own package, environment file, startup task and tests, and can be copied to another PC without the server code. See that README for Cloudflare Quick Tunnel setup and migration.
 
-Set the server's `HOME_WORKER_URL` to `http://YOUR_REACHABLE_IP:4317/home-worker/webhook` and set the same `HOME_WORKER_SECRET` in both apps. Set a separate `CLIPRELAY_SECRET` in both apps for signed worker callbacks (at least 32 characters and different from `HOME_WORKER_SECRET`); per-account worker keys are no longer used. The dashboard server no longer proxies worker traffic. The worker keeps a local queue, browser profiles and duplicate-submission protection.
+The worker starts a Cloudflare Quick Tunnel to its local webhook port (4317). It reports its temporary HTTPS `*.trycloudflare.com` origin in signed heartbeats every 30 seconds and attempts an immediate update when it changes. The server stores the URL with the account's 90-second lease and routes each job to its reward account's active worker. Tunnel exits trigger a restart after five seconds. The HMAC webhook, local queue and campaign claim/confirm flow remain unchanged.
+
+### Cloudflare Quick Tunnel quick start
+
+Run from the project root on the worker PC:
+
+```powershell
+winget install --id Cloudflare.cloudflared --exact
+# Reopen the terminal after installation, or configure CLOUDFLARED_BIN.
+npm --prefix home-worker ci
+if (!(Test-Path home-worker/.env)) { Copy-Item home-worker/.env.example home-worker/.env }
+# Edit the worker .env with your account IDs and matching secrets.
+npm --prefix home-worker run login -- creator-a
+npm --prefix home-worker run check
+npm --prefix home-worker start
+```
+
+Replace `creator-a` with your dashboard reward account ID. No Cloudflare account, token, domain, or ngrok setup is needed. Keep this terminal open for manual operation.
+
+| Setting | Where to configure it | Value |
+|---|---|---|
+| `RELAY_URL` | Worker `.env` | `https://clip-relay-one.vercel.app` |
+| `CLOUDFLARED_BIN` | Worker `.env`, optional | Executable path if cloudflared is not on PATH |
+| `HOME_WORKER_SECRET` | Both | Matching webhook secret, at least 32 characters |
+| `CLIPRELAY_SECRET` | Both | Matching callback secret, different from the webhook secret |
+| `REWARD_ACCOUNT_IDS` | Worker `.env` | Comma-separated dashboard reward account IDs |
+| `HOME_WORKER_URL` | Vercel, optional | Full static webhook URL used only if there is no active tunnel |
+
+Deploy the updated app, remove any obsolete IP/ngrok `HOME_WORKER_URL` unless intentionally keeping a fallback, and redeploy after environment changes. The worker advertises future URL changes automatically without further Vercel configuration. It only advertises validated Quick Tunnel origins; expired account leases are ignored.
+
+Preserve existing `.env`, queue and browser profiles during migration. Remove obsolete `NGROK_URL`/`NGROK_BIN` from the worker settings; your other apps' ngrok domains and configuration are untouched. Wait for the worker to log its active URL and send a heartbeat, then use **Send to home PC** in Activity to test a real submission. `npm run check` verifies outgoing API access only.
+
+Quick Tunnels have no uptime guarantee and a 200 in-flight request limit; automatic recovery cannot guarantee delivery during an outage. See the [worker setup guide](home-worker/README.md#cloudflare-quick-tunnel-delivery) and [Cloudflare documentation](https://developers.cloudflare.com/tunnel/get-started/quick-tunnels/).
+
+### Cloudflared installed but not found
+
+If `cloudflared --version` fails in a new terminal, set the executable's actual path in `home-worker/.env`. For the standard Windows installation:
+
+```env
+CLOUDFLARED_BIN="C:/Program Files (x86)/cloudflared/cloudflared.exe"
+```
+
+Run `npm --prefix home-worker run check` with the worker stopped, then `npm --prefix home-worker start`. The check verifies account credentials and outgoing Vercel access only. The start command must remain running to receive webhooks; look for `Home webhook listening` and `Active Cloudflare Tunnel`. See the [worker verification instructions](home-worker/README.md#verify-and-start-the-worker) for the full sequence.
 
 ### Windows automatic startup and queue controls
 
-The `ClipRelay Home Worker` scheduled task starts the worker **when its Windows user signs in**, not at power-on before sign-in. Keep the PC signed in, awake and connected to the network. The launcher runs in the background; submission browser windows remain visible. Logs are stored in `%LOCALAPPDATA%\ClipRelay\logs`.
+The `ClipRelay Home Worker` scheduled task starts the worker and cloudflared **when its Windows user signs in**, not at power-on before sign-in. Keep the PC signed in, awake and connected to the network. The launcher runs in the background; submission browser windows remain visible. Logs are stored in `%LOCALAPPDATA%\ClipRelay\logs`.
 
 For first-time installation, stop any manually running worker, then run `npm --prefix home-worker run install:startup` from the project root. This installs the sign-in task and starts it immediately. For an existing task, use PowerShell:
 
@@ -117,7 +162,7 @@ Stop-ScheduledTask -TaskName 'ClipRelay Home Worker'
 
 A worker started manually with `npm --prefix home-worker start` is separate from the scheduled task; stop that terminal with Ctrl+C. Disabling the task alone does not stop a running worker. Queue processing runs inside the worker, so stopping every worker instance stops queue processing and webhook acceptance. Saved queue items are preserved and eligible pending items resume when the worker restarts; stopping does not clear the queue or cancel server-side publishing.
 
-`EADDRINUSE: address already in use 0.0.0.0:4317` means another process already owns the port. Check the listener's `OwningProcess` and identify it before stopping anything. Use one worker instance: either the scheduled task or a manual terminal. See the [worker operations guide](home-worker/README.md#windows-startup-and-stopping-the-queue) for troubleshooting and queue storage details.
+`EADDRINUSE: address already in use 127.0.0.1:4317` means another process already owns the port. Check the listener's `OwningProcess` and identify it before stopping anything. Use one worker instance: either the scheduled task or a manual terminal. See the [worker operations guide](home-worker/README.md#windows-startup-and-stopping-the-queue) for troubleshooting and queue storage details.
 
 ## PostgreSQL setup
 
