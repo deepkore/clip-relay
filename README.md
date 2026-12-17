@@ -223,7 +223,7 @@ Generate ADMIN_TOKEN and ENCRYPTION_KEY independently with `node -e "console.log
 
 ## Run an agent upload
 
-Set `RELAY_URL` to the deployed origin and `CHANNEL_API_KEY` to the channel key in the agent's environment. Run:
+Set `RELAY_URL` to the deployed origin and `CHANNEL_API_KEY` to the channel key in the agent's environment. Every `/api/v1/videos` endpoint requires this channel API key; workspace admin and cron bearer tokens are not accepted for video requests. Run:
 
 ```sh
 node examples/post-video.js podpulse ./highlight.mp4 "Episode highlight" "A moment from the show"

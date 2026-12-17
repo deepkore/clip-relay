@@ -120,6 +120,7 @@ async function run(req,res){
     scope=match[1];
   }
 
+  if(group==='videos' && (bearerAdmin || isVercelCron) && !scope && !workerAccount)throw fail(401,'Use the channel API key for video APIs.');
   const restricted=()=>{if(!admin) throw fail(403,'Workspace administrator access required.');};
   if(group==='uploads' && uuid.test(id || '') && method==='GET'){
     const log=await readUploadLog(id);

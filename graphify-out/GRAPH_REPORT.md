@@ -1,17 +1,17 @@
 # Graph Report - ClippingPostingSoftware  (2026-12-17)
 
 ## Corpus Check
-- 37 files · ~17,196 words
+- 37 files · ~17,265 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 5 file(s) not represented in the graph (top: .css 2, .graphify-bak 1, .example 1)
 
 ## Summary
-- 229 nodes · 606 edges · 10 communities (9 shown, 1 thin omitted)
+- 230 nodes · 608 edges · 10 communities (9 shown, 1 thin omitted)
 - Extraction: 99% EXTRACTED · 1% INFERRED · 0% AMBIGUOUS · INFERRED: 4 edges (avg confidence: 0.85)
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `e5c26da7`
+- Built from commit: `b7959416`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -81,8 +81,8 @@ Cohesion: 0.17
 Nodes (16): cachedLogo(), channelLogo(), imageData(), pending, retrieve(), youtubeClient(), advance(), checked() (+8 more)
 
 ### Community 6 - "read"
-Cohesion: 0.18
-Nodes (18): config(), cookie(), digest(), finishInstagram(), startInstagram(), bindYouTube(), rewardAccount(), read() (+10 more)
+Cohesion: 0.17
+Nodes (19): config(), cookie(), digest(), finishInstagram(), startInstagram(), bindYouTube(), rewardAccount(), read() (+11 more)
 
 ### Community 7 - "database.js"
 Cohesion: 0.26

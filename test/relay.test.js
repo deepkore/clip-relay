@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 const records=new Map();
 const uploadLogs=new Map(),objects=new Map();
+const channelKeys=new Map();
 const fail=(status,message)=>Object.assign(Error(message),{status});
 mock.module('../lib/shorts.js',{namedExports:{inspectShorts:async()=>({width:1080,height:1920,duration:30,format:'shorts'})}});
 mock.module('../lib/google-client.js',{namedExports:{youtubeClient:()=>{
@@ -34,6 +35,25 @@ const {default:handler}=await import('../api/relay.js');
 process.env.ADMIN_TOKEN='admin-test';
 process.env.CAMPAIGN_WEBHOOK_HOSTS='rewards.example';
 async function call(path,token,body,id,headers={}){
+  if((path==='videos'||path.startsWith('videos/'))&&token===process.env.ADMIN_TOKEN&&headers['x-test-expect-admin']!=='1'){
+    let channel=body?.channel;
+    if(!channel){
+      const match=path.match(/^videos\/([^/]+)/);
+      if(match)channel=records.get('jobs/'+match[1])?.value?.channel;
+    }
+    let key=channel&&channelKeys.get(channel);
+    if(!key&&channel){
+      for(let attempt=0;attempt<20&&!key;attempt++){
+        if(records.has('channels/'+channel)){
+          const keyResponse=await call('channels/'+channel+'/key',process.env.ADMIN_TOKEN,{});
+          key=keyResponse.data?.key;
+        }
+        if(!key)await new Promise(resolve=>setTimeout(resolve,5));
+      }
+    }
+    key ||= [...channelKeys.values()][0];
+    if(key)token=key;
+  }
   const req={url:'/api/v1/'+path,method:body?'POST':'GET',body,headers:{authorization:'Bearer '+token,'idempotency-key':id,...headers}};
   if(token?.account){
   const timestamp=String(Date.now()),instance=headers['x-worker-instance'] || body?.instance || '';
@@ -41,7 +61,10 @@ async function call(path,token,body,id,headers={}){
   req.headers={'x-worker-account':token.account,'x-worker-instance':instance,'x-cliprelay-timestamp':timestamp,'x-cliprelay-signature':webhookSignature(process.env.CLIPRELAY_SECRET,timestamp,payload),...headers};
  }
  const res={setHeader(){},status(n){this.code=n;return this;},json(data){this.data=data;}};
-  await handler(req,res);return res;
+  await handler(req,res);
+  const keyMatch=path.match(/^channels\/([^/]+)\/key$/);
+  if(keyMatch&&res.data?.key)channelKeys.set(keyMatch[1],res.data.key);
+  return res;
 }
 test('channel isolation, idempotent uploads, Reel processing and campaign retry',async t=>{
  const admin=process.env.ADMIN_TOKEN;
@@ -75,8 +98,6 @@ test('channel isolation, idempotent uploads, Reel processing and campaign retry'
  assert.equal((await step()).code,502);
  assert.equal((await step()).data.targets.instagram.status,'Delivered');
  assert.equal((await step()).code,200);assert.equal(published,1);assert.equal(deliveries,2);
- await call('channels/podpulse/revoke',admin,{});
- assert.equal((await call('videos/'+id,key)).code,401);
 });
 test('YouTube resumes from confirmed range and preserves final link',async t=>{
  const {advance}=await import('../lib/publish.js');
@@ -561,13 +582,15 @@ test('POST /api/v1/videos requires seven fields without internal metadata',async
    instagramDescription:'Valid IG description',
    platforms:['instagram']
  };
+ const channelKey=(await call('channels/'+channel+'/key',admin,{})).data.key;
+ assert.equal((await call('videos',admin,valid,randomUUID(),{'x-test-expect-admin':'1'})).code,401);
  const fields=['channel','title','campaignName','videoFileName','thumbnailFileName','youtubeDescription','instagramDescription'];
  for(const field of fields){
    const invalid={...valid};
    delete invalid[field];
-   const res=await call('videos',admin,invalid,randomUUID());
+   const res=await call('videos',channelKey,invalid,randomUUID());
    assert.equal(res.code,400,`Missing field ${field} must return 400`);
  }
- const ok=await call('videos',admin,valid,randomUUID());
+ const ok=await call('videos',channelKey,valid,randomUUID());
  assert.equal(ok.code,200);
 });

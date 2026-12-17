@@ -12,9 +12,11 @@ All API endpoints are prefixed with `/api/v1/`.
 
 | Token Type | Header Format | Use Case |
 |---|---|---|
-| **Channel API Key (`CHANNEL_API_KEY`)** | `Authorization: Bearer cr_<channel>.<hex>` | Used by video upload agents and automated clipping scripts to upload and publish videos for a specific channel. |
+| **Channel API Key (`CHANNEL_API_KEY`)** | `Authorization: Bearer cr_<channel>.<hex>` | Required by all `/api/v1/videos` endpoints. Workspace admin and cron bearer tokens are rejected. |
 | **Admin Token (`ADMIN_TOKEN`)** | `Authorization: Bearer <ADMIN_TOKEN>` | Used for dashboard management, channel creation, and triggering cron jobs. |
 | **Vercel Cron Secret (`CRON_SECRET`)** | `Authorization: Bearer <CRON_SECRET>` | Sent automatically by Vercel's automated cron service. |
+
+Use the key generated for the video's channel on every `/api/v1/videos` request. An admin or cron bearer token returns `HTTP 401` on these endpoints. Channel management and cron endpoints use their own credentials as shown below; the home worker uses signed requests for its limited video actions.
 
 ---
 
@@ -25,7 +27,7 @@ Creates a video publishing job in PostgreSQL and returns 15-minute presigned Clo
 
 #### Request Headers
 ```http
-Authorization: Bearer <channel-key or admin-token>
+Authorization: Bearer <CHANNEL_API_KEY>
 Idempotency-Key: <unique-lowercase-uuid>
 Content-Type: application/json
 ```
@@ -35,7 +37,7 @@ Content-Type: application/json
 #### JSON Request Body Fields
 
 > [!IMPORTANT]
-> All 10 metadata and file fields are **strictly required**. Requests missing any of these fields will be rejected with `HTTP 400 Bad Request`.
+> The seven fields marked **Yes** are required. Requests missing any of them will be rejected with `HTTP 400 Bad Request`.
 
 | Field | Type | Required? | Max Length | Description |
 |---|---|---|---|---|
@@ -107,7 +109,7 @@ Verifies that the video and optional thumbnail exist in Cloudflare R2 with valid
 
 #### Request Headers
 ```http
-Authorization: Bearer <channel-key or admin-token>
+Authorization: Bearer <CHANNEL_API_KEY>
 Content-Type: application/json
 ```
 #### Request Body
@@ -147,7 +149,7 @@ Advances publishing for the specified platform (`youtube` or `instagram`).
 * **URL:** `/api/v1/videos/<id>/publish/youtube` or `/api/v1/videos/<id>/publish/instagram`
 * **Headers:**
   ```http
-  Authorization: Bearer <channel-key or admin-token>
+  Authorization: Bearer <CHANNEL_API_KEY>
   Content-Type: application/json
   ```
 #### Request Body
@@ -185,7 +187,7 @@ Polls the latest status of a video job.
 
 #### Request Headers
 ```http
-Authorization: Bearer <channel-key or admin-token>
+Authorization: Bearer <CHANNEL_API_KEY>
 ```
 
 #### Example Response (`200 OK`)
