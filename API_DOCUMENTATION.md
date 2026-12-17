@@ -12,7 +12,7 @@ All API endpoints are prefixed with `/api/v1/`.
 
 | Token Type | Header Format | Use Case |
 |---|---|---|
-| **Channel API Key (`RELAY_KEY`)** | `Authorization: Bearer cr_<channel>.<hex>` | Used by video upload agents and automated clipping scripts to upload and publish videos for a specific channel. |
+| **Channel API Key (`CHANNEL_API_KEY`)** | `Authorization: Bearer cr_<channel>.<hex>` | Used by video upload agents and automated clipping scripts to upload and publish videos for a specific channel. |
 | **Admin Token (`ADMIN_TOKEN`)** | `Authorization: Bearer <ADMIN_TOKEN>` | Used for dashboard management, channel creation, and triggering cron jobs. |
 | **Vercel Cron Secret (`CRON_SECRET`)** | `Authorization: Bearer <CRON_SECRET>` | Sent automatically by Vercel's automated cron service. |
 
@@ -44,11 +44,9 @@ Content-Type: application/json
 | `campaignName` | string | **Yes** | 150 chars | Name of the campaign configured on this channel (e.g. `"summer-campaign"`). |
 | `videoFileName` | string | **Yes** | 150 chars | Custom video filename stored in R2. Must end in `.mp4` (e.g. `"clip-001.mp4"`). |
 | `thumbnailFileName` | string | **Yes** | 150 chars | Custom thumbnail filename stored in R2. Must end in `.jpg` (e.g. `"cover-001.jpg"`). |
-| `caption` | string | **Yes** | 2,200 chars | Video caption used as fallback description. |
 | `description` | string | **Yes** | 5,000 chars | General video description metadata. |
-| `hookText` | string | **Yes** | 500 chars | Short hook/teaser text metadata. |
-| `youtubeDescription` | string | **Yes** | 5,000 chars | YouTube-specific description (overrides caption for YouTube Shorts). |
-| `instagramDescription` | string | **Yes** | 2,200 chars | Instagram-specific caption (overrides caption for Instagram Reels). |
+| `youtubeDescription` | string | **Yes** | 5,000 chars | Description posted to YouTube. |
+| `instagramDescription` | string | **Yes** | 2,200 chars | Description posted as the Instagram Reel caption. |
 | `platforms` | string[] | No | 2 items | Optional array of target platforms: `["youtube"]`, `["instagram"]`, or `["youtube", "instagram"]`. Defaults to all connected platforms on the channel. |
 | `campaignUrl` | string | No | 4,096 chars | Content Rewards campaign URL. Optional if `campaignName` is provided (resolved automatically). |
 
@@ -57,8 +55,6 @@ Content-Type: application/json
 {
   "channel": "podpulse",
   "title": "5 Productivity Hacks That Actually Work",
-  "caption": "Quick productivity tips to save time every day.",
-  "hookText": "Stop wasting hours on useless tasks.",
   "description": "Comprehensive productivity breakdown for modern creators.",
   "youtubeDescription": "Here are 5 science-backed productivity hacks that will save you 10+ hours a week.\n\nSubscribe for more weekly tips!\n#shorts #productivity #efficiency",
   "instagramDescription": "Which hack is your favorite? Save this Reel for later! 💡 #productivitytips #focus #lifehacks",
@@ -76,7 +72,6 @@ Content-Type: application/json
   "uploadId": "f768b940-1234-4a56-b789-0abcdef12345",
   "campaignName": "summer-campaign",
   "campaignUrl": "https://contentrewards.com/c/campaigns/summer",
-  "hookText": "Stop wasting hours on useless tasks.",
   "description": "Comprehensive productivity breakdown for modern creators.",
   "instagramDescription": "Which hack is your favorite? Save this Reel for later! 💡 #productivitytips #focus #lifehacks",
   "youtubeDescription": "Here are 5 science-backed productivity hacks...",
@@ -369,4 +364,4 @@ Authorization: Bearer <ADMIN_TOKEN>
   "key": "cr_podpulse.4e9a8f1029c8e7d6b5a43210feebda9812345678abcdef0123456789abcdef01"
 }
 ```
-Use this `key` as the `RELAY_KEY` in upload agents and automated clipping scripts.
+Use this `key` as the `CHANNEL_API_KEY` in upload agents and automated clipping scripts.

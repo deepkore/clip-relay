@@ -395,11 +395,12 @@ test('video and thumbnail uploads retain a database log and verify both R2 objec
  assert.equal(job.objectKey,'upload-test/Summer Campaign/clip.mp4');
  assert.equal(job.thumbnail.objectKey,'upload-test/Summer Campaign/cover.jpg');
  assert.equal(job.thumbnail.headers['Content-Type'],'image/jpeg');
- assert.equal(job.hookText,payload.hookText);
+ assert.equal(Object.hasOwn(job,'hookText'),false);
+ assert.equal(Object.hasOwn(records.get('jobs/'+id).value,'caption'),false);
  assert.equal((await call('videos/'+id,key)).data.description,payload.description);
- assert.equal((await call('videos',key,{...payload,hookText:'Changed'},id)).code,409);
+ assert.equal((await call('videos',key,{...payload,hookText:'Changed',caption:'Ignored'},id)).code,200);
  assert.equal((await call('videos',key,{...payload,description:'Changed'},id)).code,409);
- assert.equal((await call('videos',key,{...payload,hookText:123},randomUUID())).code,400);
+ assert.equal((await call('videos',key,{...payload,hookText:123},id)).code,200);
  assert.equal((await call('videos',key,payload,id)).data.uploadId,job.uploadId);
  assert.equal((await call('videos',key,{...payload,thumbnailFileName:'different.jpg'},id)).code,409);
  assert.equal((await call('videos',key,payload,randomUUID())).code,409);
@@ -421,7 +422,7 @@ test('video and thumbnail uploads retain a database log and verify both R2 objec
  assert.equal((await call('videos',key,{...payload,instagramDescription:'changed'},id)).code,409);
  assert.equal((await call('videos',key,{...payload,youtubeDescription:'changed'},id)).code,409);
  assert.equal((await call('videos',key,{...payload,instagramDescription:'x'.repeat(2201)},randomUUID())).code,400);
- assert.equal(log.hookText,payload.hookText);assert.equal(log.description,payload.description);
+ assert.equal(Object.hasOwn(log,'hookText'),false);assert.equal(log.description,payload.description);
  assert.equal((await call('videos/'+id+'/upload-log',key)).data.id,job.uploadId);
  await call('channels',admin,{slug:'upload-other',name:'Other',instagram:'token',instagramId:'456'});
  const other=(await call('channels/upload-other/key',admin,{})).data.key;
@@ -545,7 +546,7 @@ test('cron scheduler selects 1 video per campaign FIFO, and cron publisher execu
  assert.equal(schedRes3.data.scheduled.filter(s=>s.campaign==='summer-campaign').length,0);
 });
 
-test('POST /api/v1/videos strictly requires all 10 fields',async()=>{
+test('POST /api/v1/videos requires eight fields without hook text or caption',async()=>{
  const admin=process.env.ADMIN_TOKEN;
  const channel='req-fields-test';
  await call('channels',admin,{slug:channel,name:'Req Test',rewardAccountId:'test-account',instagram:'token',instagramId:'123',campaigns:[{name:'Main Camp',url:'https://contentrewards.com/c/campaigns/main'}]});
@@ -555,14 +556,12 @@ test('POST /api/v1/videos strictly requires all 10 fields',async()=>{
    campaignName:'Main Camp',
    videoFileName:'clip.mp4',
    thumbnailFileName:'cover.jpg',
-   caption:'Valid caption',
    description:'Valid description',
-   hookText:'Valid hook',
    youtubeDescription:'Valid YT description',
    instagramDescription:'Valid IG description',
    platforms:['instagram']
  };
- const fields=['channel','title','campaignName','videoFileName','thumbnailFileName','caption','description','hookText','youtubeDescription','instagramDescription'];
+ const fields=['channel','title','campaignName','videoFileName','thumbnailFileName','description','youtubeDescription','instagramDescription'];
  for(const field of fields){
    const invalid={...valid};
    delete invalid[field];

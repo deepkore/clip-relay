@@ -1,7 +1,7 @@
-# Graph Report - ClippingPostingSoftware  (2026-12-15)
+# Graph Report - ClippingPostingSoftware  (2026-12-17)
 
 ## Corpus Check
-- 37 files · ~17,288 words
+- 37 files · ~17,334 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 5 file(s) not represented in the graph (top: .css 2, .graphify-bak 1, .example 1)
 
@@ -11,7 +11,7 @@
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `38d18ead`
+- Built from commit: `00744c91`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -40,10 +40,10 @@
 10. `startInstagram()` - 10 edges
 
 ## Surprising Connections (you probably didn't know these)
-- `run()` --calls--> `sendHomeWebhook()`  [EXTRACTED]
-  api/relay.js → lib/home-webhook.js
 - `run()` --calls--> `channelLogo()`  [EXTRACTED]
   api/relay.js → lib/channel-logo.js
+- `run()` --calls--> `sendHomeWebhook()`  [EXTRACTED]
+  api/relay.js → lib/home-webhook.js
 - `run()` --calls--> `finishInstagram()`  [EXTRACTED]
   api/relay.js → lib/instagram-oauth.js
 - `run()` --calls--> `startInstagram()`  [EXTRACTED]
@@ -58,7 +58,7 @@
 
 ### Community 0 - "reward-profiles.test.js"
 Cohesion: 0.14
-Nodes (3): handler(), files, [channel, file, thumbnailFileArg, campaignNameArg, title, captionArg]
+Nodes (3): handler(), files, [channel, file, thumbnailFileArg, campaignNameArg, title]
 
 ### Community 1 - "relay.js"
 Cohesion: 0.13

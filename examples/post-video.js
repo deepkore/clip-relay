@@ -3,23 +3,21 @@ import { randomUUID } from 'node:crypto';
 import {basename} from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 
-const [channel, file, thumbnailFileArg, campaignNameArg, title, captionArg]=process.argv.slice(2);
-const {RELAY_URL,RELAY_KEY}=process.env;
+const [channel, file, thumbnailFileArg, campaignNameArg, title]=process.argv.slice(2);
+const {RELAY_URL,CHANNEL_API_KEY}=process.env;
 const thumbnailFile=thumbnailFileArg || process.env.THUMBNAIL_FILE;
 const campaignName=campaignNameArg || process.env.CAMPAIGN_NAME;
-const caption=captionArg || process.env.CAPTION || '';
-const hookText=process.env.HOOK_TEXT || title || '';
-const description=process.env.VIDEO_DESCRIPTION || caption || '';
-const instagramDescription=process.env.INSTAGRAM_DESCRIPTION || caption || '';
-const youtubeDescription=process.env.YOUTUBE_DESCRIPTION || description || caption || '';
+const description=process.env.VIDEO_DESCRIPTION || '';
+const instagramDescription=process.env.INSTAGRAM_DESCRIPTION || '';
+const youtubeDescription=process.env.YOUTUBE_DESCRIPTION || description || '';
 
-if(!channel || !file || !thumbnailFile || !campaignName || !title || !caption || !RELAY_URL || !RELAY_KEY) {
-  throw Error('Set RELAY_URL and RELAY_KEY, then run:\nnode examples/post-video.js <channel> <file.mp4> <thumb.jpg> <campaignName> "<title>" "<caption>"\nOr supply them via THUMBNAIL_FILE, CAMPAIGN_NAME, CAPTION, HOOK_TEXT, VIDEO_DESCRIPTION, INSTAGRAM_DESCRIPTION, YOUTUBE_DESCRIPTION environment variables.');
+if(!channel || !file || !thumbnailFile || !campaignName || !title || !description || !instagramDescription || !youtubeDescription || !RELAY_URL || !CHANNEL_API_KEY) {
+  throw Error('Set RELAY_URL and CHANNEL_API_KEY, then run:\nnode examples/post-video.js <channel> <file.mp4> <thumb.jpg> <campaignName> "<title>"\nOr supply them via THUMBNAIL_FILE, CAMPAIGN_NAME, VIDEO_DESCRIPTION, INSTAGRAM_DESCRIPTION, YOUTUBE_DESCRIPTION environment variables.');
 }
 const id=process.env.VIDEO_REQUEST_ID || randomUUID();
 console.log('Request ID:',id,'— reuse as VIDEO_REQUEST_ID to resume this video.');
 async function call(path,body) {
-  const response=await fetch(new URL('/api/v1/'+path,RELAY_URL),{method:'POST',headers:{Authorization:'Bearer '+RELAY_KEY,'Content-Type':'application/json','Idempotency-Key':id},body:JSON.stringify(body)});
+  const response=await fetch(new URL('/api/v1/'+path,RELAY_URL),{method:'POST',headers:{Authorization:'Bearer '+CHANNEL_API_KEY,'Content-Type':'application/json','Idempotency-Key':id},body:JSON.stringify(body)});
   const data=await response.json();
   if(!response.ok) throw Object.assign(Error(data.error || 'Request failed'),{status:response.status});
   return data;
@@ -31,8 +29,6 @@ if(!thumbnail.size || thumbnail.size>10*1024**2)throw Error('Provide a JPG betwe
 const job=await call('videos',{
   channel,
   title,
-  caption,
-  hookText,
   description,
   instagramDescription,
   youtubeDescription,
