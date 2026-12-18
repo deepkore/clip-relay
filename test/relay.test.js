@@ -539,6 +539,7 @@ test('cron scheduler selects 1 video per campaign FIFO, and cron publisher execu
  const summerScheduled=schedRes1.data.scheduled.filter(s=>s.campaign==='summer-campaign');
  assert.equal(summerScheduled.length,1);
  assert.equal(summerScheduled[0].id,id1); // Oldest chosen (FIFO)
+ assert.equal(new Date(summerScheduled[0].scheduledAt).toISOString().slice(11,16),'09:30');
 
  // Check targetView reflects Scheduled status
  const job1Check=await call('videos/'+id1,admin);

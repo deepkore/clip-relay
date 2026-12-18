@@ -61,6 +61,7 @@ async function run(req,res){
   const route=(url.searchParams.get('route') || url.pathname.replace(/^\/api\/v1\/?/,'')).split('/').filter(Boolean);
   const [group,id,action,platform]=route;
   const method=req.method;
+  if(group==='cron')console.info('ClipRelay cron request',{action:id,method});
   if(group==='status' && method==='GET'){
     const required=['DATABASE_URL','ADMIN_TOKEN','ENCRYPTION_KEY','R2_ACCOUNT_ID','R2_BUCKET','R2_ACCESS_KEY_ID','R2_SECRET_ACCESS_KEY','GOOGLE_CLIENT_ID','GOOGLE_CLIENT_SECRET','APP_URL'];
     const missing=required.filter(name=>!process.env[name]?.trim());
@@ -162,16 +163,14 @@ async function run(req,res){
         candidates.sort((a,b)=>(a.created || '').localeCompare(b.created || ''));
         const picked=candidates[0];
         const targetDate=new Date();
-        const isWeekend=targetDate.getUTCDay()===0 || targetDate.getUTCDay()===6;
-        const defaultTime=isWeekend?'02:30':'00:30';
+        const defaultTime='09:30';
         const publishTimeStr=process.env.PUBLISH_TIME || defaultTime;
         const [h,m]=publishTimeStr.split(':').map(Number);
-        targetDate.setUTCHours(isNaN(h)?(isWeekend?2:0):h,isNaN(m)?30:m,0,0);
+        targetDate.setUTCHours(isNaN(h)?9:h,isNaN(m)?30:m,0,0);
         if(targetDate <= new Date()){
           targetDate.setUTCDate(targetDate.getUTCDate() + 1);
-          const nextWeekend=targetDate.getUTCDay()===0 || targetDate.getUTCDay()===6;
           if(!process.env.PUBLISH_TIME){
-            targetDate.setUTCHours(nextWeekend?2:0,30,0,0);
+            targetDate.setUTCHours(9,30,0,0);
           }
         }
         const jobPath='jobs/'+picked.id;
@@ -180,6 +179,7 @@ async function run(req,res){
         await save(jobPath,current.value,current.tag);
         scheduled.push({id:picked.id,title:picked.title,campaign:cName,channel:picked.channel,scheduledAt:current.value.scheduledAt});
       }
+      console.info('ClipRelay cron schedule complete',{scheduledCount:scheduled.length});
       return {ok:true,scheduledCount:scheduled.length,scheduled};
     }
     if(id==='publish' && (method==='GET' || method==='POST')){
@@ -258,6 +258,7 @@ async function run(req,res){
           }
         }
       }
+      console.info('ClipRelay cron publish complete',{publishedCount:published.length,errorCount:errors.length});
       return {ok:true,publishedCount:published.length,published,errors};
     }
     throw fail(404,'Unknown cron action.');
