@@ -1,5 +1,5 @@
 {
-  "0": "reward-profiles.test.js",
+  "0": "home-worker.js",
   "1": "relay.js",
   "2": "app.js",
   "3": "relay.test.js",
@@ -7,7 +7,6 @@
   "5": "fail",
   "6": "read",
   "7": "database.js",
-  "8": "channel-logo.js",
   "10": "vercel.json",
   "11": "oauth-complete.js"
 }
