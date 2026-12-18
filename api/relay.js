@@ -133,6 +133,11 @@ async function run(req,res){
   }
   if(group==='cron'){
     restricted();
+    if(id==='probe' && method==='GET'){
+      const observedAt=new Date().toISOString();
+      console.info('ClipRelay schedule probe complete',{observedAt,scheduled:req.headers['x-vercel-cron-schedule'] || null});
+      return {ok:true,observedAt};
+    }
     const today=new Date().toISOString().slice(0,10);
     if(id==='publish' && (method==='GET' || method==='POST')){
       const force=url.searchParams.get('force')==='true' || url.searchParams.get('now')==='true' || Boolean(body?.force || body?.now);

@@ -521,6 +521,7 @@ test('targetView sets Uploaded only upon API confirmation and never on error',as
 
 test('cron publisher selects oldest video per channel and campaign and dispatches it',async()=>{
  const admin=process.env.ADMIN_TOKEN;
+ assert.equal((await call('cron/probe',admin)).code,200);
  const channel='cron-test-channel';
  await call('channels',admin,{slug:channel,name:'Cron Test Channel',youtube:'connected'});
  const now=Date.now();
