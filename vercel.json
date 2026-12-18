@@ -6,20 +6,18 @@
       "maxDuration": 60
     }
   },
-  "crons": [
-    {
+  "schedules": {
+    "publish-weekdays": {
+      "schedule": "30 0 * * 1-5",
       "path": "/api/v1/cron/publish",
-      "schedule": "30 0 * * 1-5"
+      "requestMethod": "GET"
     },
-    {
+    "publish-weekends": {
+      "schedule": "30 2 * * 0,6",
       "path": "/api/v1/cron/publish",
-      "schedule": "30 2 * * 0,6"
-    },
-    {
-      "path": "/api/v1/cron/probe",
-      "schedule": "0 10 * * *"
+      "requestMethod": "GET"
     }
-  ],
+  },
   "rewrites": [
     {
       "source": "/api/v1/:path*",

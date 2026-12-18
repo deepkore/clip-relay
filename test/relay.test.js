@@ -572,9 +572,6 @@ test('cron scheduler selects 1 video per campaign FIFO, and cron publisher execu
 
 test('cron scheduling keeps matching campaign names separate across channels',async()=>{
  const admin=process.env.ADMIN_TOKEN;
- const probe=await call('cron/probe',admin);
- assert.equal(probe.code,200);
- assert.equal(probe.data.ok,true);
  const campaign='shared-'+randomUUID();
  const ids=[];
  for(const channel of ['cron-channel-a','cron-channel-b']){

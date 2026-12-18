@@ -136,11 +136,6 @@ async function run(req,res){
   }
   if(group==='cron'){
     restricted();
-    if(id==='probe' && method==='GET'){
-      const observedAt=new Date().toISOString();
-      console.info('ClipRelay cron probe complete',{observedAt});
-      return {ok:true,observedAt};
-    }
     const today=new Date().toISOString().slice(0,10);
     if(id==='schedule' && (method==='GET' || method==='POST')){
       const [channels,jobs]=await Promise.all([list('channels'),list('jobs')]);
