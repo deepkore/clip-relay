@@ -41,20 +41,17 @@ function targetView(job,d) {
   if(!d.done && !d.error && d.videoId){
     status=(d.uploadConfirmed || ['uploaded','processed'].includes(d.uploadStatus))?'Uploaded':'Processing on YouTube';
   }
-  if(!d.done && !d.error && !d.videoId && job.scheduledAt){
-    status='Scheduled';
-  }
   if(d.done && submissions.length){
     status=submissions.every(s=>s.status==='Delivered')?'Delivered':submissions.some(s=>s.status==='Check submission')?'Check submission':submissions.some(s=>s.status==='Submission failed')?'Submission failed':'Awaiting submission';
   }
   const uploadConfirmed=Boolean(d.uploadConfirmed || ['uploaded','processed'].includes(d.uploadStatus) || d.done || d.url || d.processingStatus==='succeeded');
   const uploadStatus=d.uploadStatus || (uploadConfirmed ? 'processed' : undefined);
-  return {status,submissions,url:d.url,error:d.error,uploadedBytes:d.uploadedBytes,totalBytes:job.bytes,shorts:d.shorts,processingStatus:d.processingStatus,uploadStatus,uploadConfirmed,homeDelivery:d.homeDelivery,needsPermalink:!!d.publishAttempted&&!d.mediaId,scheduledAt:job.scheduledAt,publishedAt:d.publishedAt};
+  return {status,submissions,url:d.url,error:d.error,uploadedBytes:d.uploadedBytes,totalBytes:job.bytes,shorts:d.shorts,processingStatus:d.processingStatus,uploadStatus,uploadConfirmed,homeDelivery:d.homeDelivery,needsPermalink:!!d.publishAttempted&&!d.mediaId,publishedAt:d.publishedAt};
 }
 const publicChannel=c=>({name:c.name,slug:c.slug,rewardAccountId:c.rewardAccountId,campaign:c.campaign,campaigns:channelCampaigns(c),campaignUrls:campaignList(c),campaignUrl:campaignList(c).length===1?campaignList(c)[0]:undefined,webhook:c.webhook,instagramId:c.instagramId,youtube:!!c.youtube,youtubeTitle:c.youtubeTitle,youtubeChannelId:c.youtubeChannelId,instagram:!!c.instagram,instagramTitle:c.instagramTitle,agentKey:!!c.agentKey,webhookToken:!!c.webhookToken});
 function publicJob(j){
   const campaignUrls=campaignList(j);
-  return {id:j.id,title:j.title,instagramDescription:j.instagramDescription || '',youtubeDescription:j.youtubeDescription || '',channel:j.channel,rewardAccountId:j.rewardAccountId,rewardPlatform:j.rewardPlatform,key:j.key,uploadId:j.uploadId,thumbnailKey:j.thumbnailKey,campaignName:j.campaignName,created:j.created,scheduledAt:j.scheduledAt,campaign:j.campaign,campaignUrls,campaignUrl:campaignUrls.length===1?campaignUrls[0]:undefined,targets:Object.fromEntries(Object.entries(j.targets).map(([p,d])=>[p,targetView(j,d)]))};
+  return {id:j.id,title:j.title,instagramDescription:j.instagramDescription || '',youtubeDescription:j.youtubeDescription || '',channel:j.channel,rewardAccountId:j.rewardAccountId,rewardPlatform:j.rewardPlatform,key:j.key,uploadId:j.uploadId,thumbnailKey:j.thumbnailKey,campaignName:j.campaignName,created:j.created,campaign:j.campaign,campaignUrls,campaignUrl:campaignUrls.length===1?campaignUrls[0]:undefined,targets:Object.fromEntries(Object.entries(j.targets).map(([p,d])=>[p,targetView(j,d)]))};
 }
 async function run(req,res){
   const url=new URL(req.url,'http://localhost');
@@ -137,75 +134,24 @@ async function run(req,res){
   if(group==='cron'){
     restricted();
     const today=new Date().toISOString().slice(0,10);
-    if(id==='schedule' && (method==='GET' || method==='POST')){
-      const [channels,jobs]=await Promise.all([list('channels'),list('jobs')]);
+    if(id==='publish' && (method==='GET' || method==='POST')){
+      const force=url.searchParams.get('force')==='true' || url.searchParams.get('now')==='true' || Boolean(body?.force || body?.now);
+      const jobs=await list('jobs');
+      const dueJobs=[];
       const campaignMap=new Map();
       for(const job of jobs){
         const cName=job.campaignName || job.campaignUrl || job.campaign || 'uncategorized';
         const key=job.channel+'\0'+cName;
-        if(!campaignMap.has(key))campaignMap.set(key,{name:cName,jobs:[]});
-        campaignMap.get(key).jobs.push(job);
+        if(!campaignMap.has(key))campaignMap.set(key,[]);
+        campaignMap.get(key).push(job);
       }
-      const scheduled=[];
-      for(const {name:cName,jobs:cJobs} of campaignMap.values()){
-        const alreadyPublished=cJobs.some(j=>{
-          const targets=Object.values(j.targets || {});
-          return targets.some(t=>(t.done || t.url || ['Published','Delivered','Awaiting submission','Check submission'].includes(t.status)) &&
-            (t.publishedAt?t.publishedAt.slice(0,10)===today:(j.created && j.created.slice(0,10)===today)));
-        });
-        if(alreadyPublished)continue;
-        const alreadyScheduled=cJobs.some(j=>j.scheduledAt && !Object.values(j.targets || {}).some(t=>t.done));
-        if(alreadyScheduled)continue;
-        const candidates=cJobs.filter(j=>{
-          const targets=Object.values(j.targets || {});
-          return (j.bytes || j.uploadId) && targets.some(t=>!t.done && !t.error);
-        });
+      for(const [,cJobs] of campaignMap.entries()){
+        const alreadyPublished=cJobs.some(j=>Object.values(j.targets || {}).some(t=>(t.done || t.url || ['Published','Delivered','Awaiting submission','Check submission'].includes(t.status)) && (t.publishedAt?t.publishedAt.slice(0,10)===today:(j.created && j.created.slice(0,10)===today))));
+        if(alreadyPublished && !force)continue;
+        const candidates=cJobs.filter(j=>(j.bytes || j.uploadId) && Object.values(j.targets || {}).some(t=>!t.done && !t.error));
         if(!candidates.length)continue;
         candidates.sort((a,b)=>(a.created || '').localeCompare(b.created || ''));
-        const picked=candidates[0];
-        const targetDate=new Date();
-        const isWeekend=targetDate.getUTCDay()===0 || targetDate.getUTCDay()===6;
-        const defaultTime=isWeekend?'02:30':'00:30';
-        const publishTimeStr=process.env.PUBLISH_TIME || defaultTime;
-        const [h,m]=publishTimeStr.split(':').map(Number);
-        targetDate.setUTCHours(isNaN(h)?(isWeekend?2:0):h,isNaN(m)?30:m,0,0);
-        if(targetDate <= new Date()){
-          targetDate.setUTCDate(targetDate.getUTCDate() + 1);
-          const nextWeekend=targetDate.getUTCDay()===0 || targetDate.getUTCDay()===6;
-          if(!process.env.PUBLISH_TIME){
-            targetDate.setUTCHours(nextWeekend?2:0,30,0,0);
-          }
-        }
-        const jobPath='jobs/'+picked.id;
-        const current=await read(jobPath);
-        current.value.scheduledAt=targetDate.toISOString();
-        await save(jobPath,current.value,current.tag);
-        scheduled.push({id:picked.id,title:picked.title,campaign:cName,channel:picked.channel,scheduledAt:current.value.scheduledAt});
-      }
-      console.info('ClipRelay cron schedule complete',{scheduledCount:scheduled.length});
-      return {ok:true,scheduledCount:scheduled.length,scheduled};
-    }
-    if(id==='publish' && (method==='GET' || method==='POST')){
-      const now=new Date();
-      const force=url.searchParams.get('force')==='true' || url.searchParams.get('now')==='true' || Boolean(body?.force || body?.now);
-      let jobs=await list('jobs');
-      let dueJobs=jobs.filter(j=>j.scheduledAt && (force || new Date(j.scheduledAt)<=now) && Object.values(j.targets || {}).some(t=>!t.done));
-      if(!dueJobs.length){
-        const campaignMap=new Map();
-        for(const job of jobs){
-          const cName=job.campaignName || job.campaignUrl || job.campaign || 'uncategorized';
-          const key=job.channel+'\0'+cName;
-          if(!campaignMap.has(key))campaignMap.set(key,[]);
-          campaignMap.get(key).push(job);
-        }
-        for(const [,cJobs] of campaignMap.entries()){
-          const alreadyPublished=cJobs.some(j=>Object.values(j.targets || {}).some(t=>(t.done || t.url || ['Published','Delivered','Awaiting submission','Check submission'].includes(t.status)) && (t.publishedAt?t.publishedAt.slice(0,10)===today:(j.created && j.created.slice(0,10)===today))));
-          if(alreadyPublished && !force)continue;
-          const candidates=cJobs.filter(j=>(j.bytes || j.uploadId) && Object.values(j.targets || {}).some(t=>!t.done && !t.error));
-          if(!candidates.length)continue;
-          candidates.sort((a,b)=>(a.created || '').localeCompare(b.created || ''));
-          dueJobs.push(candidates[0]);
-        }
+        dueJobs.push(candidates[0]);
       }
       const published=[],errors=[];
       for(const item of dueJobs){

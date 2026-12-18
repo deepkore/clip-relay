@@ -15,7 +15,6 @@ The **Status** column uses colored badges with text labels:
 | Green | Delivered, Published, Uploaded |
 | Amber | Awaiting submission, Awaiting publication, Awaiting publish, Awaiting upload |
 | Blue | Publishing, Submitting, Processing on YouTube |
-| Purple | Scheduled |
 | Orange | Check submission |
 | Red | Submission failed, Needs attention |
 | Gray | Unrecognized statuses |

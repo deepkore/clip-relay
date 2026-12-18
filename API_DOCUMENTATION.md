@@ -198,11 +198,9 @@ Authorization: Bearer <CHANNEL_API_KEY>
   "channel": "podpulse",
   "campaignName": "summer-campaign",
   "created": "2026-11-23T10:00:00.000Z",
-  "scheduledAt": "2026-11-24T00:30:00.000Z",
   "targets": {
     "youtube": {
-      "status": "Scheduled",
-      "scheduledAt": "2026-11-24T00:30:00.000Z",
+      "status": "Awaiting publish",
       "totalBytes": 24589120,
       "uploadedBytes": 24589120,
       "shorts": {
@@ -218,7 +216,6 @@ Authorization: Bearer <CHANNEL_API_KEY>
 
 #### Possible `targets[platform].status` Values:
 * `Awaiting publish`: Video is uploaded to R2 and waiting in the queue.
-* `Scheduled`: Selected by the scheduler to post at `scheduledAt`.
 * `Publishing` / `Processing on YouTube`: Streaming chunks to YouTube or waiting for Shorts processing.
 * `Published`: Video is publicly live on YouTube Shorts / Instagram Reel.
 * `Delivered`: Published URL has been submitted to Content Rewards.
@@ -226,10 +223,11 @@ Authorization: Bearer <CHANNEL_API_KEY>
 
 ---
 
-## 2. Automated Daily Cron Endpoints
+## 2. Automated Daily Publishing Endpoint
 
-### `POST /api/v1/cron/publish` (Trigger Publishing Run)
-Runs the daily publication for due videos, or forces publication of the next queued video.
+### `GET /api/v1/cron/publish` or `POST /api/v1/cron/publish` (Trigger Publishing Run)
+Publishes the oldest eligible queued video per channel and campaign, up to one per campaign each UTC day.
+Vercel Schedules invoke this endpoint with `GET`; administrators can invoke it with `POST`.
 
 #### Request Headers
 ```http
@@ -241,9 +239,9 @@ Content-Type: application/json
 
 | Parameter / Body Field | Type | Description |
 |---|---|---|
-| `now` / `force` | boolean | If `true`, immediately bypasses the daily limit and scheduled time, publishing the next candidate video right now. |
+| `now` / `force` | boolean | If `true`, bypasses the daily limit and publishes the next candidate video. |
 
-#### Example 1: Run Due Scheduled Videos (Default)
+#### Example 1: Run Daily Publishing (Default)
 ```http
 POST /api/v1/cron/publish
 ```
@@ -276,33 +274,6 @@ or with body:
     }
   ],
   "errors": []
-}
-```
-
----
-
-### `POST /api/v1/cron/schedule` (Pre-select Today's Videos)
-Scans campaigns, selects 1 video per campaign (oldest in queue &ndash; FIFO), and marks it `Scheduled` with target timestamp (`00:30 UTC` on weekdays, `02:30 UTC` on weekends).
-
-#### Request Headers
-```http
-Authorization: Bearer <ADMIN_TOKEN or CRON_SECRET>
-```
-
-#### Example Response (`200 OK`)
-```json
-{
-  "ok": true,
-  "scheduledCount": 1,
-  "scheduled": [
-    {
-      "id": "c29a8f40-3b91-4d1a-8260-29c8e4e9f7a1",
-      "title": "5 Productivity Hacks That Actually Work",
-      "campaign": "summer-campaign",
-      "channel": "podpulse",
-      "scheduledAt": "2026-11-24T00:30:00.000Z"
-    }
-  ]
 }
 ```
 

@@ -76,7 +76,7 @@ function heading(title,desc,btn=''){return '<div class="heading"><div><h1>'+titl
 const add='<button class="primary" data-add>＋ Add channel</button>';
 function cards(items){return items.length?'<div class="cards">'+items.map((c,i)=>'<button class="card" data-edit="'+esc(c.slug)+'"><div class="cardtop"><span class="logo '+(i%2?'b':'')+'">'+(c.logo?logoImage(c.logo):icon(i%2?'clap':'wave'))+'</span><div><h3>'+esc(c.name)+'</h3><span class="mono">/'+esc(c.slug)+'/</span></div><span class="arrow">↗</span></div><div class="cardbottom">'+(c.youtube?'<span class="pill">'+icon('youtube','yt')+' '+(c.youtubeTitle?esc(c.youtubeTitle):'YouTube')+'</span>':'')+(c.instagram?'<span class="pill">'+icon('instagram','ig')+' '+(c.instagramTitle?esc(c.instagramTitle):'Instagram')+'</span>':'')+(!c.youtube&&!c.instagram?'<span class="pill">No publishing accounts</span>':'')+'<span class="pill">'+esc(rewardName(c.rewardAccountId))+'</span>'+((c.campaigns || c.campaignUrls)?.length?'<span class="pill">'+(c.campaigns || c.campaignUrls).length+' campaign'+((c.campaigns || c.campaignUrls).length===1?'':'s')+'</span>':'')+'</div></button>').join('')+'</div>':'<div class="box empty">Add a channel to set up its R2 folder and publishing accounts.</div>';}
 function statusBadge(status){
- const tones={Delivered:'success',Published:'success',Uploaded:'success','Awaiting submission':'pending','Awaiting publication':'pending','Awaiting publish':'pending','Awaiting upload':'pending',Scheduled:'scheduled',Publishing:'progress',Submitting:'progress','Processing on YouTube':'progress','Check submission':'warning','Needs attention':'error','Submission failed':'error'};
+ const tones={Delivered:'success',Published:'success',Uploaded:'success','Awaiting submission':'pending','Awaiting publication':'pending','Awaiting publish':'pending','Awaiting upload':'pending',Publishing:'progress',Submitting:'progress','Processing on YouTube':'progress','Check submission':'warning','Needs attention':'error','Submission failed':'error'};
  const tone=Object.hasOwn(tones,status)?tones[status]:'neutral';
  return '<span class="tag status-'+tone+'">'+esc(status)+'</span>';
 }
@@ -98,7 +98,7 @@ function table(items,platform=''){const rows=items.flatMap(j=>Object.entries(j.t
     ? '<button class="textbtn" data-step="'+j.id+'/'+p+'" disabled>Publishing… keep this page open</button>'
     : (d.status === 'Needs attention'
       ? '<button class="textbtn" data-step="'+j.id+'/'+p+'">Retry publishing</button>'
-      : (d.status === 'Awaiting publish' || d.status === 'Awaiting upload' || d.status === 'Scheduled'
+      : (d.status === 'Awaiting publish' || d.status === 'Awaiting upload'
         ? '<button class="textbtn" data-step="'+j.id+'/'+p+'">Publish</button>'
         : ''))) : '';
   const campaignLabel = esc(j.campaignName || 'Campaign');

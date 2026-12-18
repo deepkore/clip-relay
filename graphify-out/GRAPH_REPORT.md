@@ -1,7 +1,7 @@
 # Graph Report - ClippingPostingSoftware  (2026-12-18)
 
 ## Corpus Check
-- 37 files · ~17,362 words
+- 37 files · ~16,988 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 5 file(s) not represented in the graph (top: .css 2, .graphify-bak 1, .example 1)
 
@@ -11,7 +11,7 @@
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `c07afdb8`
+- Built from commit: `37ab514f`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 

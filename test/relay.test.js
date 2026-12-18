@@ -519,58 +519,28 @@ test('targetView sets Uploaded only upon API confirmation and never on error',as
  assert.notEqual(res3.data.targets.youtube.status,'Uploaded');
 });
 
-test('cron scheduler selects 1 video per campaign FIFO, and cron publisher executes and dispatches it',async t=>{
+test('cron publisher selects oldest video per channel and campaign and dispatches it',async()=>{
  const admin=process.env.ADMIN_TOKEN;
  const channel='cron-test-channel';
  await call('channels',admin,{slug:channel,name:'Cron Test Channel',youtube:'connected'});
-
  const now=Date.now();
  const id1=randomUUID();
  const id2=randomUUID();
-
- // Job 1 uploaded earlier (older) - waiting to be published
- records.set('jobs/'+id1,{tag:'t1',value:{id:id1,channel,campaignName:'summer-campaign',created:new Date(now-7200000).toISOString(),bytes:100,targets:{youtube:{}}}});
- // Job 2 uploaded later (newer)
- records.set('jobs/'+id2,{tag:'t2',value:{id:id2,channel,campaignName:'summer-campaign',created:new Date(now-3600000).toISOString(),bytes:100,targets:{youtube:{}}}});
-
- // 1. Run cron/schedule
- const schedRes1=await call('cron/schedule',admin);
- assert.equal(schedRes1.code,200);
- const summerScheduled=schedRes1.data.scheduled.filter(s=>s.campaign==='summer-campaign');
- assert.equal(summerScheduled.length,1);
- assert.equal(summerScheduled[0].id,id1); // Oldest chosen (FIFO)
- const day=new Date(summerScheduled[0].scheduledAt).getUTCDay();
- assert.equal(new Date(summerScheduled[0].scheduledAt).toISOString().slice(11,16),day===0 || day===6?'02:30':'00:30');
-
- // Check targetView reflects Scheduled status
- const job1Check=await call('videos/'+id1,admin);
- assert.equal(job1Check.data.targets.youtube.status,'Scheduled');
-
- // 2. Second run on same day must schedule 0 videos for this campaign (daily quota: 1 per campaign)
- const schedRes2=await call('cron/schedule',admin);
- assert.equal(schedRes2.code,200);
- const summerScheduled2=schedRes2.data.scheduled.filter(s=>s.campaign==='summer-campaign');
- assert.equal(summerScheduled2.length,0);
-
- // 3. Make scheduledAt due now and simulate uploaded videoId to trigger cron/publish
- records.get('jobs/'+id1).value.scheduledAt=new Date(now-1000).toISOString();
- records.get('jobs/'+id1).value.targets.youtube.videoId='v123';
-
+ records.set('jobs/'+id1,{tag:'t1',value:{id:id1,channel,campaignName:'summer-campaign',created:new Date(now-7200000).toISOString(),bytes:100,targets:{youtube:{videoId:'v123'}}}});
+ records.set('jobs/'+id2,{tag:'t2',value:{id:id2,channel,campaignName:'summer-campaign',created:new Date(now-3600000).toISOString(),bytes:100,targets:{youtube:{videoId:'v456'}}}});
+ assert.equal((await call('cron/schedule',admin)).code,404);
  const pubRes=await call('cron/publish',admin);
  assert.equal(pubRes.code,200);
  assert.ok(pubRes.data.published.some(p=>p.id===id1));
-
- // Check that job 1 now has publishedAt and status is finished
+ assert.ok(!pubRes.data.published.some(p=>p.id===id2));
  const job1Done=await call('videos/'+id1,admin);
  assert.equal(job1Done.data.targets.youtube.status,'Published');
  assert.ok(job1Done.data.targets.youtube.publishedAt);
-
- // 4. Running cron/schedule again finds no pending jobs for summer-campaign today
- const schedRes3=await call('cron/schedule',admin);
- assert.equal(schedRes3.data.scheduled.filter(s=>s.campaign==='summer-campaign').length,0);
+ const secondRun=await call('cron/publish',admin);
+ assert.ok(!secondRun.data.published.some(p=>p.id===id2));
 });
 
-test('cron scheduling keeps matching campaign names separate across channels',async()=>{
+test('cron publisher keeps matching campaign names separate across channels',async()=>{
  const admin=process.env.ADMIN_TOKEN;
  const campaign='shared-'+randomUUID();
  const ids=[];
@@ -578,11 +548,11 @@ test('cron scheduling keeps matching campaign names separate across channels',as
    await call('channels',admin,{slug:channel,name:channel,youtube:'connected'});
    const id=randomUUID();
    ids.push(id);
-   records.set('jobs/'+id,{tag:'initial',value:{id,channel,campaignName:campaign,created:new Date().toISOString(),bytes:100,targets:{youtube:{}}}});
+   records.set('jobs/'+id,{tag:'initial',value:{id,channel,campaignName:campaign,created:new Date().toISOString(),bytes:100,targets:{youtube:{videoId:'v123'}}}});
  }
- const result=await call('cron/schedule',admin);
+ const result=await call('cron/publish',admin);
  assert.equal(result.code,200);
- assert.deepEqual(result.data.scheduled.filter(item=>item.campaign===campaign).map(item=>item.id).sort(),ids.sort());
+ assert.deepEqual(result.data.published.filter(item=>ids.includes(item.id)).map(item=>item.id).sort(),ids.sort());
 });
 
 test('POST /api/v1/videos requires seven fields without internal metadata',async()=>{
