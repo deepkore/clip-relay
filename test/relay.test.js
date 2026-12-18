@@ -539,7 +539,8 @@ test('cron scheduler selects 1 video per campaign FIFO, and cron publisher execu
  const summerScheduled=schedRes1.data.scheduled.filter(s=>s.campaign==='summer-campaign');
  assert.equal(summerScheduled.length,1);
  assert.equal(summerScheduled[0].id,id1); // Oldest chosen (FIFO)
- assert.equal(new Date(summerScheduled[0].scheduledAt).toISOString().slice(11,16),'09:30');
+ const day=new Date(summerScheduled[0].scheduledAt).getUTCDay();
+ assert.equal(new Date(summerScheduled[0].scheduledAt).toISOString().slice(11,16),day===0 || day===6?'02:30':'00:30');
 
  // Check targetView reflects Scheduled status
  const job1Check=await call('videos/'+id1,admin);
@@ -567,6 +568,24 @@ test('cron scheduler selects 1 video per campaign FIFO, and cron publisher execu
  // 4. Running cron/schedule again finds no pending jobs for summer-campaign today
  const schedRes3=await call('cron/schedule',admin);
  assert.equal(schedRes3.data.scheduled.filter(s=>s.campaign==='summer-campaign').length,0);
+});
+
+test('cron scheduling keeps matching campaign names separate across channels',async()=>{
+ const admin=process.env.ADMIN_TOKEN;
+ const probe=await call('cron/probe',admin);
+ assert.equal(probe.code,200);
+ assert.equal(probe.data.ok,true);
+ const campaign='shared-'+randomUUID();
+ const ids=[];
+ for(const channel of ['cron-channel-a','cron-channel-b']){
+   await call('channels',admin,{slug:channel,name:channel,youtube:'connected'});
+   const id=randomUUID();
+   ids.push(id);
+   records.set('jobs/'+id,{tag:'initial',value:{id,channel,campaignName:campaign,created:new Date().toISOString(),bytes:100,targets:{youtube:{}}}});
+ }
+ const result=await call('cron/schedule',admin);
+ assert.equal(result.code,200);
+ assert.deepEqual(result.data.scheduled.filter(item=>item.campaign===campaign).map(item=>item.id).sort(),ids.sort());
 });
 
 test('POST /api/v1/videos requires seven fields without internal metadata',async()=>{

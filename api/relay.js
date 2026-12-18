@@ -136,17 +136,23 @@ async function run(req,res){
   }
   if(group==='cron'){
     restricted();
+    if(id==='probe' && method==='GET'){
+      const observedAt=new Date().toISOString();
+      console.info('ClipRelay cron probe complete',{observedAt});
+      return {ok:true,observedAt};
+    }
     const today=new Date().toISOString().slice(0,10);
     if(id==='schedule' && (method==='GET' || method==='POST')){
       const [channels,jobs]=await Promise.all([list('channels'),list('jobs')]);
       const campaignMap=new Map();
       for(const job of jobs){
         const cName=job.campaignName || job.campaignUrl || job.campaign || 'uncategorized';
-        if(!campaignMap.has(cName))campaignMap.set(cName,[]);
-        campaignMap.get(cName).push(job);
+        const key=job.channel+'\0'+cName;
+        if(!campaignMap.has(key))campaignMap.set(key,{name:cName,jobs:[]});
+        campaignMap.get(key).jobs.push(job);
       }
       const scheduled=[];
-      for(const [cName,cJobs] of campaignMap.entries()){
+      for(const {name:cName,jobs:cJobs} of campaignMap.values()){
         const alreadyPublished=cJobs.some(j=>{
           const targets=Object.values(j.targets || {});
           return targets.some(t=>(t.done || t.url || ['Published','Delivered','Awaiting submission','Check submission'].includes(t.status)) &&
@@ -163,14 +169,16 @@ async function run(req,res){
         candidates.sort((a,b)=>(a.created || '').localeCompare(b.created || ''));
         const picked=candidates[0];
         const targetDate=new Date();
-        const defaultTime='09:30';
+        const isWeekend=targetDate.getUTCDay()===0 || targetDate.getUTCDay()===6;
+        const defaultTime=isWeekend?'02:30':'00:30';
         const publishTimeStr=process.env.PUBLISH_TIME || defaultTime;
         const [h,m]=publishTimeStr.split(':').map(Number);
-        targetDate.setUTCHours(isNaN(h)?9:h,isNaN(m)?30:m,0,0);
+        targetDate.setUTCHours(isNaN(h)?(isWeekend?2:0):h,isNaN(m)?30:m,0,0);
         if(targetDate <= new Date()){
           targetDate.setUTCDate(targetDate.getUTCDate() + 1);
+          const nextWeekend=targetDate.getUTCDay()===0 || targetDate.getUTCDay()===6;
           if(!process.env.PUBLISH_TIME){
-            targetDate.setUTCHours(9,30,0,0);
+            targetDate.setUTCHours(nextWeekend?2:0,30,0,0);
           }
         }
         const jobPath='jobs/'+picked.id;
@@ -191,8 +199,9 @@ async function run(req,res){
         const campaignMap=new Map();
         for(const job of jobs){
           const cName=job.campaignName || job.campaignUrl || job.campaign || 'uncategorized';
-          if(!campaignMap.has(cName))campaignMap.set(cName,[]);
-          campaignMap.get(cName).push(job);
+          const key=job.channel+'\0'+cName;
+          if(!campaignMap.has(key))campaignMap.set(key,[]);
+          campaignMap.get(key).push(job);
         }
         for(const [,cJobs] of campaignMap.entries()){
           const alreadyPublished=cJobs.some(j=>Object.values(j.targets || {}).some(t=>(t.done || t.url || ['Published','Delivered','Awaiting submission','Check submission'].includes(t.status)) && (t.publishedAt?t.publishedAt.slice(0,10)===today:(j.created && j.created.slice(0,10)===today))));
