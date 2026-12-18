@@ -1,8 +1,8 @@
 {
   "api/relay.js": {
-    "mtime": 1797593302.7310631,
-    "seen": 1797593317.1502078,
-    "ast_hash": "dc932f906efb5f639d2f16886ff9b1ac",
+    "mtime": 1797607739.9967427,
+    "seen": 1797607759.5704744,
+    "ast_hash": "32975c1abacb859af57af320dd86c915",
     "semantic_hash": ""
   },
   "dev.js": {
@@ -198,9 +198,9 @@
     "semantic_hash": ""
   },
   "vercel.json": {
-    "mtime": 1797593302.4039342,
-    "seen": 1797593317.1502838,
-    "ast_hash": "bb26bcd1ac3efe8d651233d6f2843f01",
+    "mtime": 1797607795.0292323,
+    "seen": 1797607803.1819181,
+    "ast_hash": "909dfb7d0759f06e84fd71f1bea55488",
     "semantic_hash": ""
   },
   ".codex/hooks.json": {
@@ -273,6 +273,18 @@
     "mtime": 1797256784.1998603,
     "seen": 1797256812.7468157,
     "ast_hash": "9556b943406185f7a1071095ae78e2b2",
+    "semantic_hash": ""
+  },
+  "lib/publish-day.js": {
+    "mtime": 1797607739.7189236,
+    "seen": 1797607759.57051,
+    "ast_hash": "fd510ab9ea3412bbc6ad19ec61218853",
+    "semantic_hash": ""
+  },
+  "test/publish-day.test.js": {
+    "mtime": 1797607740.5621164,
+    "seen": 1797607759.5705452,
+    "ast_hash": "abcae61aa7cad5a2d43e3a1358d78f2c",
     "semantic_hash": ""
   },
   "package-lock.json": {

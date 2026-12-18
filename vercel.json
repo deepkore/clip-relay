@@ -8,12 +8,14 @@
   },
   "schedules": {
     "publish-weekdays": {
-      "schedule": "30 0 * * 1-5",
+      "schedule": "0 20 * * 1-5",
+      "timezone": "America/New_York",
       "path": "/api/v1/cron/publish",
       "requestMethod": "GET"
     },
     "publish-weekends": {
-      "schedule": "30 2 * * 0,6",
+      "schedule": "30 9 * * 0,6",
+      "timezone": "America/New_York",
       "path": "/api/v1/cron/publish",
       "requestMethod": "GET"
     }

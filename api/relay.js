@@ -12,6 +12,7 @@ import { campaignPage } from '../lib/content-rewards.js';
 import { randomBytes,randomUUID,createHash,timingSafeEqual } from 'node:crypto';
 import { ready,fail,read,save,list,uploadURL,objectInfo,createUploadLog,readUploadLog } from '../lib/storage.js';
 import { advance,validateEndpoint } from '../lib/publish.js';
+import { publishDay } from '../lib/publish-day.js';
 
 const hash=value=>createHash('sha256').update(value).digest();
 const same=(a,b)=>typeof a==='string' && typeof b==='string' && timingSafeEqual(hash(a),hash(b));
@@ -133,7 +134,7 @@ async function run(req,res){
   }
   if(group==='cron'){
     restricted();
-    const today=new Date().toISOString().slice(0,10);
+    const today=publishDay(Date.now());
     if(id==='publish' && (method==='GET' || method==='POST')){
       const force=url.searchParams.get('force')==='true' || url.searchParams.get('now')==='true' || Boolean(body?.force || body?.now);
       const jobs=await list('jobs');
@@ -146,7 +147,7 @@ async function run(req,res){
         campaignMap.get(key).push(job);
       }
       for(const [,cJobs] of campaignMap.entries()){
-        const alreadyPublished=cJobs.some(j=>Object.values(j.targets || {}).some(t=>(t.done || t.url || ['Published','Delivered','Awaiting submission','Check submission'].includes(t.status)) && (t.publishedAt?t.publishedAt.slice(0,10)===today:(j.created && j.created.slice(0,10)===today))));
+        const alreadyPublished=cJobs.some(j=>Object.values(j.targets || {}).some(t=>(t.done || t.url || ['Published','Delivered','Awaiting submission','Check submission'].includes(t.status)) && (t.publishedAt?publishDay(t.publishedAt)===today:(j.created && publishDay(j.created)===today))));
         if(alreadyPublished && !force)continue;
         const candidates=cJobs.filter(j=>(j.bytes || j.uploadId) && Object.values(j.targets || {}).some(t=>!t.done && !t.error));
         if(!candidates.length)continue;
