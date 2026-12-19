@@ -204,8 +204,9 @@ Open http://127.0.0.1:3000. Without the required environment settings, the dashb
 | R2_ACCOUNT_ID, R2_BUCKET | Cloudflare account ID and private bucket name. |
 | R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY | Bucket-scoped S3 credentials. |
 | GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET | Web OAuth client for the Connect YouTube flow. |
+| META_CLIENT_ID, META_CONFIG_ID, META_APP_SECRET | Meta app ID, Unified Login configuration ID, and Meta app secret for Instagram connection. The app secret stays on the server for the authorization-code exchange. |
 | APP_URL | Exact application origin: https://clip-relay-one.vercel.app. Used for the OAuth callback. |
-| META_GRAPH_VERSION | Facebook Graph API version supported by your Meta app. Defaults to v23.0. |
+| META_GRAPH_VERSION | Facebook Graph API version supported by your Meta app. Defaults to v27.0. |
 | CAMPAIGN_WEBHOOK_HOSTS | Comma-separated exact HTTPS hostnames allowed to receive campaign payloads. Used only for the optional webhook integration. |
 
 Generate ADMIN_TOKEN and ENCRYPTION_KEY independently with `node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"`. Keep both in your password manager and Vercel's environment settings.
@@ -217,7 +218,7 @@ Generate ADMIN_TOKEN and ENCRYPTION_KEY independently with `node -e "console.log
   Public OAuth application links: homepage `<APP_URL>/`, privacy policy `<APP_URL>/privacy.html`, and terms `<APP_URL>/terms.html`. Deletion instructions are at `<APP_URL>/data-deletion.html`. These static pages do not require authentication or JavaScript. Before requesting production verification, add the operator's public name and monitored support email to all three pages; the initial copy directs existing users to their workspace operator. Verify the production domain and make these pages accessible without deployment protection.
 
   These pages do not implement automated deletion or constitute Google approval. The operator must establish a working deletion process covering PostgreSQL records, R2 files, pending jobs, and configured workers, and handle revoked authorization and retention under the [YouTube developer policies](https://developers.google.com/youtube/terms/developer-policies). The current app retains uploads after publishing and has no automatic retention cleanup. Confirm that the published policies match actual operations before launch.
-- **Instagram.** New account setup is deferred.
+- **Instagram.** Create a Meta app with the Manage messaging & content on Instagram use case and a Facebook Login for Business configuration compatible with Instagram Login. Set the configuration's Redirect URL to the exact value `<APP_URL>/api/v1/oauth/instagram/callback`, including the scheme, host, and path. If `APP_URL` uses an ngrok address, update Meta's Redirect URL whenever that address changes. Set `META_CLIENT_ID`, `META_CONFIG_ID`, and `META_APP_SECRET` in the server environment. Save a channel and click **Connect Instagram**. The callback exchanges the code for a business integration system user token and selects a shared Instagram professional account. The Meta app secret is required for this server-side exchange; use the Meta app secret, not an Instagram app secret. Configure the `instagram_content_publish` permission in the login configuration before publishing. [Meta Unified Login guide](https://developers.facebook.com/documentation/instagram-platform/instagram-api-with-unified-login/get-started)
 - **R2 folders.** The first upload for a channel creates an object such as `podpulse/<campaign-name>/<video-name>.mp4`. The agent receives a 15-minute, create-only upload URL. [Cloudflare signed URLs](https://developers.cloudflare.com/r2/api/s3/presigned-urls/)
 
 ## Run an agent upload
@@ -229,6 +230,8 @@ node examples/post-video.js podpulse ./highlight.mp4 "Episode highlight" "A mome
 ```
 
 This publishes to all accounts configured on the channel. The script prints a request UUID before uploading. To resume an interrupted run, set `VIDEO_REQUEST_ID` to that UUID and run the same command again with the same file and metadata. Treat a UUID as permanently assigned to one clip. The app accepts MP4s up to 1 GiB for publishing.
+
+To include another platform on an older uploaded video, open **Activity** and choose **Add target** on that platform's row. Enter its description; the existing MP4 is reused and nothing is published yet. Then use the video's **Publish** button to publish one or both added targets. A platform that already has a published link is left as is.
 
 ### Agent HTTP contract
 

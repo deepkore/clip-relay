@@ -142,8 +142,37 @@ Content-Type: application/json
 
 ---
 
+### `POST /api/v1/videos/:id/targets/:platform` (Add a Target to an Existing Video)
+Adds `instagram` or `youtube` to a saved video job while reusing its uploaded MP4. The channel must have that account connected, and the MP4 must still exist in R2. This does not publish or queue the new target for cron; publish it manually when ready. Existing targets and their results are retained.
+
+Send the channel API key and the new platform's description:
+
+```http
+Authorization: Bearer <CHANNEL_API_KEY>
+Content-Type: application/json
+```
+```json
+{"instagramDescription":"Caption for this Reel"}
+```
+
+For YouTube, send `{"youtubeDescription":"Description for this Short"}` instead. The response is the updated video job. If the platform is already a target, the request returns the existing job without changing its description. Publish with `POST /api/v1/videos/:id/publish/:platform` or use the dashboard's **Publish** action.
+
+---
+
+### `DELETE /api/v1/videos/:id/targets/:platform` (Remove an Unstarted Target)
+Removes a YouTube or Instagram target from a saved video job. Use the channel API key. No request body is required. The response is the updated video job; deleting an absent target succeeds without changing the job.
+
+```http
+DELETE /api/v1/videos/<VIDEO_ID>/targets/instagram
+Authorization: Bearer <CHANNEL_API_KEY>
+```
+
+The target must have no publishing or delivery history. A target with an upload session, Instagram container, published link, delivery attempt, or other publishing progress returns `409`. Removing a target only changes the job; it does not remove an external post. The uploaded MP4 and other platform targets remain available.
+
+---
+
 ### `POST /api/v1/videos/:id/publish/:platform` (Publish Immediately)
-Advances publishing for the specified platform (`youtube` or `instagram`).
+Advances publishing for the specified platform (`youtube` or `instagram`). A completed target returns `409` instead of publishing again. Use `GET /api/v1/videos/:id` to read its existing link. Use `POST /api/v1/videos/:id/dispatch/:platform` to retry campaign delivery without publishing again.
 
 #### Request URL & Headers
 * **URL:** `/api/v1/videos/<id>/publish/youtube` or `/api/v1/videos/<id>/publish/instagram`

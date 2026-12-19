@@ -11,7 +11,9 @@ const publisher=createPublisher({
  onUpdate:job=>{jobs=jobs.map(existing=>existing.id===job.id?job:existing);render();},
  onState:()=>render()
 });
-const msg=s=>{$('#toast').textContent=s;setTimeout(()=>{if($('#toast').textContent===s)$('#toast').textContent='';},3500);};
+let toastTimer;
+const msg=(s,duration=3500)=>{clearTimeout(toastTimer);$('#toast').textContent=s;toastTimer=setTimeout(()=>{$('#toast').textContent='';},duration);};
+const errorMsg=s=>msg(s,12000);
 async function api(path,body){
  const res=await fetch('/api/v1/'+path,{method:body?'POST':'GET',credentials:'same-origin',headers:{'X-ClipRelay-Request':'1',...(body?{'Content-Type':'application/json'}:{})},body:body?JSON.stringify(body):undefined});
  const data=await res.json();if(!res.ok){if(res.status===401){admin=false;render();}throw Error(data.error);}return data;
@@ -90,28 +92,42 @@ function activityChannel(slug){
  return '<span class="activity-channel"><span class="logo">'+logoImage(channel?.logo)+'</span><span>'+esc(channel?.name || slug)+'</span></span>';
 }
 function platformFilterControl(){return '<label>Platform <select id="platformFilter">'+[['','All platforms'],['youtube','YouTube'],['instagram','Instagram']].map(([value,label])=>'<option value="'+value+'"'+(platformFilter===value?' selected':'')+'>'+label+'</option>').join('')+'</select></label>';}
-function table(items,platform=''){const rows=items.flatMap(j=>Object.entries(j.targets).filter(([p])=>!platform || p===platform).map(([p,d])=>{
-  const showProgress=!d.error && ['Publishing','Processing on YouTube','Uploaded'].includes(d.status);
-  const uploadPct=(Number.isFinite(d.uploadedBytes) && d.totalBytes && d.uploadedBytes<d.totalBytes)?Math.floor(d.uploadedBytes/d.totalBytes*100):100;
-  const uploadSub=showProgress?(uploadPct<100?'<small class="sub">Publishing '+uploadPct+'%</small>':'<small class="sub">Publish 100%</small>'):'';
-  const publishBtn = !demo ? (publisher.isActive(j.id,p)
-    ? '<button class="textbtn" data-step="'+j.id+'/'+p+'" disabled>Publishing… keep this page open</button>'
-    : (d.status === 'Needs attention'
-      ? '<button class="textbtn" data-step="'+j.id+'/'+p+'">Retry publishing</button>'
-      : (d.status === 'Awaiting publish' || d.status === 'Awaiting upload'
-        ? '<button class="textbtn" data-step="'+j.id+'/'+p+'">Publish</button>'
-        : ''))) : '';
-  const campaignLabel = esc(j.campaignName || 'Campaign');
-  const campaignCell = (d.submissions && d.submissions.length)
-    ? d.submissions.map(s => (s.campaignUrl ? '<a target="_blank" rel="noreferrer" href="'+esc(s.campaignUrl)+'">'+campaignLabel+'</a>' : campaignLabel) + (s.status==='Check submission'?'<small class="sub"><button class="textbtn" data-review="'+j.id+'/'+p+'" data-campaign="'+esc(s.campaignUrl)+'">Resolve</button></small>':'')).join('')
-    : (j.campaignUrl ? '<a target="_blank" rel="noreferrer" href="'+esc(j.campaignUrl)+'">'+campaignLabel+'</a>' : '<span>'+campaignLabel+'</span>');
-  const postLinkCell = d.url
-    ? '<a target="_blank" rel="noreferrer" href="'+esc(d.url)+'">View post ↗</a>'
-    : (!demo && d.needsPermalink ? '<button class="textbtn" data-link="'+j.id+'">Attach link</button>' : '<span class="sub">—</span>');
-  const submissionErrors = (d.submissions || []).filter(s=>s.error && s.status!=='Delivered').map(s=>'<small class="sub">'+esc(s.error)+'</small>').join('');
-  const actionCell = submissionErrors+((d.submissions || []).some(s=>s.status==='Awaiting submission')?'<small class="sub">'+(d.homeDelivery?.accepted?'Home PC queued':esc(d.homeDelivery?.error || 'Ready to send to home PC'))+' <button class="textbtn" data-dispatch="'+j.id+'/'+p+'">Send to home PC</button></small>':'')+publishBtn;
-  return '<tr><td>'+esc(j.title)+'</td><td>'+publishDate(d.publishedAt)+'</td><td>'+activityChannel(j.channel)+'</td><td>'+'<span class="activity-platform">'+icon(p,p==='youtube'?'yt':'ig')+esc(p==='youtube'?'YouTube':'Instagram')+'</span>'+'</td><td>'+statusBadge(d.status)+uploadSub+(d.error?'<small class="sub">'+esc(d.error)+'</small>':'')+'</td><td>'+campaignCell+'</td><td>'+postLinkCell+'</td><td>'+actionCell+'</td></tr>';
-}));return '<div class="box">'+(rows.length?'<table class="table"><thead><tr><th>Video</th><th>Publish date</th><th>Channel</th><th>Platform</th><th>Status</th><th>Campaign</th><th>Post link</th><th>Actions</th></tr></thead><tbody>'+rows.join('')+'</tbody></table>':'<p class="empty">Videos appear here when your agent requests an upload.</p>')+'</div>';}
+function publishablePlatforms(job,channel){return ['youtube','instagram'].filter(p=>channel?.[p] && job.targets[p] && !job.targets[p].publishedAt && !job.targets[p].needsPermalink && !['Published','Delivered','Awaiting submission','Check submission','Submission failed'].includes(job.targets[p].status));}
+function table(items,platform=''){
+ const rows=items.flatMap(j=>{
+  const visible=platform?[platform]:['youtube','instagram'];
+  const channel=channels.find(c=>c.slug===j.channel);
+  const publishing=publisher.isActive(j.id,'youtube') || publisher.isActive(j.id,'instagram');
+  const popoverId='publish-'+j.id;
+  const available=publishablePlatforms(j,channel);
+  const publishChoice=(p,label)=>'<button type="button" class="textbtn" data-publish-choice="'+esc(j.id+'/'+p)+'" popovertarget="'+popoverId+'" popovertargetaction="hide">'+label+'</button>';
+  const choices=(available.length===2?publishChoice('both','Both'):'')+available.map(p=>publishChoice(p,p==='youtube'?'YouTube':'Instagram')).join('');
+  const publishBtn=!demo && (available.length || publishing)?'<button type="button" class="primary publish-button"'+(available.length?' popovertarget="'+popoverId+'"':'')+(publishing?' disabled':'')+'>'+(publishing?'Publishing… keep this page open':'Publish <span aria-hidden="true">▾</span>')+'</button>'+(available.length?'<div id="'+popoverId+'" class="publish-popover" popover><strong>Publish '+esc(j.title)+'</strong><div class="publish-options">'+choices+'</div></div>':''):'';
+  const campaignLabel=esc(j.campaignName || 'Campaign');
+  const campaignUrls=j.campaignUrls?.length?j.campaignUrls:(j.campaignUrl?[j.campaignUrl]:[]);
+  const campaignCell=campaignUrls.length?campaignUrls.map(url=>'<a target="_blank" rel="noreferrer" href="'+esc(url)+'">'+campaignLabel+'</a>').join('<br>'):campaignLabel;
+  return visible.map((p,index)=>{
+   const d=j.targets[p];
+   const status=d?.status || (channel?.[p]?'Not added':'Not connected');
+   const showProgress=d && !d.error && ['Publishing','Processing on YouTube','Uploaded'].includes(status);
+   const uploadPct=showProgress && Number.isFinite(d.uploadedBytes) && d.totalBytes && d.uploadedBytes<d.totalBytes?Math.floor(d.uploadedBytes/d.totalBytes*100):100;
+   const uploadSub=showProgress?(uploadPct<100?'<small class="sub">Publishing '+uploadPct+'%</small>':'<small class="sub">Publish 100%</small>'):'';
+   const submissionErrors=(d?.submissions || []).filter(s=>s.error && s.status!=='Delivered').map(s=>'<small class="sub">'+esc(s.error)+'</small>').join('');
+   const reviewActions=(d?.submissions || []).filter(s=>s.status==='Check submission').map(s=>'<small class="sub"><button class="textbtn" data-review="'+esc(j.id+'/'+p)+'" data-campaign="'+esc(s.campaignUrl)+'">Resolve</button></small>').join('');
+   const dispatchAction=(d?.submissions || []).some(s=>s.status==='Awaiting submission')?'<small class="sub">'+(d.homeDelivery?.accepted?'Home PC queued':esc(d.homeDelivery?.error || 'Ready to send to home PC'))+' <button class="textbtn" data-dispatch="'+esc(j.id+'/'+p)+'">Send to home PC</button></small>':'';
+   const details=d?uploadSub+(d.publishedAt?'<small class="sub">Published '+publishDate(d.publishedAt)+'</small>':'')+(d.error?'<small class="sub">'+esc(d.error)+'</small>':'')+submissionErrors+reviewActions+dispatchAction:'<small class="sub">'+(channel?.[p]?'This video has no target for this connected platform. Add it here before publishing.':'Connect this platform in Channels before publishing.')+'</small>';
+   const infoId='status-'+j.id+'-'+p;
+   const addId='add-target-'+j.id+'-'+p;
+   const addTarget=!demo && !d && channel?.[p]?'<button type="button" class="secondary add-target-button" popovertarget="'+addId+'">Add target</button><div id="'+addId+'" class="publish-popover" popover><strong>Add '+(p==='youtube'?'YouTube':'Instagram')+' target</strong><label>'+(p==='youtube'?'YouTube description':'Instagram Reel caption')+'<textarea name="description" maxlength="'+(p==='youtube'?5000:2200)+'" required>'+esc(j[p+'Description'] || j.title)+'</textarea></label><button type="button" class="primary" data-add-target="'+esc(j.id+'/'+p)+'">Add target</button></div>':'';
+   const statusCell='<div class="status-summary">'+statusBadge(status)+(details?'<button type="button" class="status-info" popovertarget="'+infoId+'" aria-label="More '+(p==='youtube'?'YouTube':'Instagram')+' status details" title="Status details">ⓘ</button><div id="'+infoId+'" class="status-popover" popover>'+details+'</div>':'')+addTarget+'</div>';
+   const deliveredCell=d?.deliveredAt?publishDate(d.deliveredAt):'<span class="sub">—</span>';
+   const postLinkCell=d?.url?'<a target="_blank" rel="noreferrer" href="'+esc(d.url)+'">View post ↗</a>':(!demo && d?.needsPermalink?'<button class="textbtn" data-link="'+esc(j.id)+'">Attach link</button>':'<span class="sub">—</span>');
+   const shared=index===0?'<td class="video-shared" rowspan="'+visible.length+'">'+esc(j.title)+'</td><td class="video-shared" rowspan="'+visible.length+'">'+activityChannel(j.channel)+'</td><td class="video-shared" rowspan="'+visible.length+'">'+campaignCell+'</td><td class="video-shared" rowspan="'+visible.length+'">'+publishBtn+'</td>':'';
+   return '<tr class="video-platform-row '+(index===0?'video-group-start':'video-group-end')+'">'+shared+'<td class="platform-icon-cell"><span class="activity-platform" aria-label="'+(p==='youtube'?'YouTube':'Instagram')+'" title="'+(p==='youtube'?'YouTube':'Instagram')+'">'+icon(p,p==='youtube'?'yt':'ig')+'</span></td><td>'+statusCell+'</td><td>'+deliveredCell+'</td><td>'+postLinkCell+'</td></tr>';
+  });
+ });
+ return '<div class="box">'+(rows.length?'<table class="table activity-table"><thead><tr><th>Video</th><th>Channel</th><th>Campaign</th><th>Action</th><th class="platform-icon-cell">Platform</th><th>Status</th><th>Delivered</th><th>Post link</th></tr></thead><tbody>'+rows.join('')+'</tbody></table>':'<p class="empty">Videos appear here when your agent requests an upload.</p>')+'</div>';
+}
 function section(name,link,label){return '<div class="sectionhead"><h2>'+name+'</h2>'+(link?'<a class="textbtn" href="#'+link+'">'+label+' →</a>':'')+'</div>';}
 const stat=(label,value,k,cl)=>'<div class="stat"><span>'+label+'</span><strong>'+value+'</strong><i class="swatch '+cl+'">'+icon(k)+'</i></div>';
 function render(){
@@ -140,6 +156,19 @@ function render(){
  else if(page==='keys')html=heading('Agent API keys','Issue a separate upload and publishing key for each channel.')+section('Channel access')+'<div class="box">'+(channels.length?'<table class="table"><thead><tr><th>Channel</th><th>Key status</th><th>Actions</th></tr></thead><tbody>'+channels.map(c=>'<tr><td>'+esc(c.name)+'</td><td>'+ (c.agentKey?'Active':'No key')+'</td><td><button class="secondary" data-key="'+esc(c.slug)+'">'+(c.agentKey?'Rotate key':'Create key')+'</button> '+(c.agentKey?'<button class="textbtn" data-revoke="'+esc(c.slug)+'">Revoke</button>':'')+'</td></tr>').join('')+'</tbody></table>':'<p class="empty">Create a channel first.</p>')+'</div>';
  else html=heading('Agent API guide','Use the channel API key as a Bearer token for every API call.')+'<div class="box docs"><h3>1. Request an upload (POST /api/v1/videos)</h3><pre>POST /api/v1/videos\nIdempotency-Key: &lt;UUID&gt;\nAuthorization: Bearer &lt;channel key&gt;\nContent-Type: application/json\n\n{\n  "channel": "podpulse",\n  "title": "Episode highlight",\n  "campaignName": "summer-campaign",\n  "videoFileName": "clip-001.mp4",\n  "thumbnailFileName": "clip-001-thumb.jpg",\n  "platforms": ["youtube"],\n  "youtubeDescription": "YouTube specific description",\n  "instagramDescription": "Instagram Reel specific caption"\n}</pre><p><strong>Required fields (all 7 mandatory):</strong> <code>channel</code>, <code>title</code>, <code>campaignName</code>, <code>videoFileName</code> (ending in <code>.mp4</code>), <code>thumbnailFileName</code> (ending in <code>.jpg</code>), <code>youtubeDescription</code>, and <code>instagramDescription</code>.</p><h3>2. Upload video and thumbnail to R2</h3><p>The creation response returns presigned <code>uploadUrl</code> and <code>headers</code>. PUT the raw MP4 bytes to <code>uploadUrl</code> and JPG to <code>thumbnail.uploadUrl</code> with the exact returned headers (no Bearer token).</p><h3>3. Verify and log the upload</h3><pre>POST /api/v1/videos/{id}/upload-complete\nGET /api/v1/uploads/{uploadId}</pre><p>Call with an empty JSON body <code>{}</code> to verify both files in R2. Status becomes <code>uploaded</code> when ready.</p><h3>4. Publish and collect links</h3><pre>POST /api/v1/videos/{id}/publish/{platform}\nGET  /api/v1/videos/{id}</pre><p>Call with <code>{}</code> to advance publishing or let the daily Vercel cron publish automatically.</p></div>';
  $('#content').innerHTML=html;
+}
+async function publishVideo(id,choice){
+ const job=jobs.find(j=>j.id===id);
+ const channel=channels.find(c=>c.slug===job?.channel);
+ if(!job || !channel)throw Error('Refresh Activity and try again.');
+ const available=publishablePlatforms(job,channel);
+  const selected=choice==='both'?['youtube','instagram']:[choice];
+  if(selected.some(p=>!available.includes(p)))throw Error('This platform is already published or needs attention. Refresh Activity.');
+  let current=job;
+  for(const p of selected){
+   current=await publisher.run(id,p);
+  }
+  await reload();msg('Publishing steps completed.');
 }
 document.addEventListener('click',async e=>{
  const b=e.target.closest('button');if(!b)return;const a=b.dataset;
@@ -202,8 +231,19 @@ document.addEventListener('click',async e=>{
  if(result.key){$('#fields').innerHTML='<p>Copy this key now. It is shown once.</p><pre>'+esc(result.key)+'</pre>';$('#submit').textContent='Done';onSubmit=()=>false;return true;}
  });}
  if(a.dispatch){b.disabled=true;const [id,p]=a.dispatch.split('/');try{await api('videos/'+id+'/dispatch/'+p,{});}finally{await reload();}}
- if(a.step){const [id,p]=a.step.split('/');try{await publisher.run(id,p);msg('Publishing steps completed.');}finally{await reload();}}
+ if(a.publishChoice){
+  const [id,choice]=a.publishChoice.split('/');
+  await publishVideo(id,choice);
+ }
+ if(a.addTarget){
+  const [id,p]=a.addTarget.split('/');
+  const caption=b.closest('.publish-popover')?.querySelector('[name="description"]')?.value.trim();
+  if(!caption)throw Error('Enter a description before adding the target.');
+  await api('videos/'+id+'/targets/'+p,{[p+'Description']:caption});
+  await reload();msg((p==='youtube'?'YouTube':'Instagram')+' target added. Use Publish when ready.');
+ }
  if(a.review){
+  b.closest('.status-popover')?.hidePopover();
   const [id,p]=a.review.split('/');
   const job=jobs.find(j=>j.id===id),clipUrl=job?.targets[p]?.url;
   const clip=clipUrl?'<label>Published clip link<input id="reviewClipLink" readonly value="'+esc(clipUrl)+'"></label><p><a target="_blank" rel="noopener noreferrer" href="'+esc(clipUrl)+'">Open clip ↗</a> <button type="button" class="textbtn" data-copy-review-link>Copy link</button></p>':'<p>The published clip link is unavailable. Refresh Activity before resolving.</p>';
@@ -211,7 +251,7 @@ document.addEventListener('click',async e=>{
   modal('Reconcile browser submission','<p>Stop the worker and check this exact post in the campaign’s Submissions list.</p>'+clip+campaign+'<label>What did you find?<select required name="outcome"><option value="">Choose an outcome</option><option value="received">The campaign received this post</option><option value="absent">The post is absent — allow retry</option></select></label>','Save outcome',async d=>{await api('videos/'+id+'/submission/'+p,{step:'resolve',outcome:d.outcome,campaignUrl:a.campaign});await reload();});
  }
  if(a.link)modal('Attach published Reel',field('Instagram permalink','url','','required type="url"'),'Attach link',async d=>{await api('videos/'+a.link+'/permalink/instagram',d);await reload();});
- }catch(err){msg(err.message);}
+ }catch(err){errorMsg(err.message);}
 });
 window.addEventListener('message',async event=>{
  if(event.origin!==location.origin)return;
@@ -220,16 +260,16 @@ window.addEventListener('message',async event=>{
   youtubeWindow=null;
   if(event.data.connected){
    $('#modal').close();
-   try{await reload();msg('YouTube connected');}catch(error){msg(error.message);}
-  }else{msg(event.data.error || 'YouTube connection cancelled.');}
+   try{await reload();msg('YouTube connected');}catch(error){errorMsg(error.message);}
+  }else{errorMsg(event.data.error || 'YouTube connection cancelled.');}
  }
  if(event.source===instagramWindow && event.data?.type==='instagram-connection'){
   instagramWindow.close();
   instagramWindow=null;
   if(event.data.connected){
    $('#modal').close();
-   try{await reload();msg('Instagram connected');}catch(error){msg(error.message);}
-  }else{msg(event.data.error || 'Instagram connection cancelled.');}
+   try{await reload();msg('Instagram connected');}catch(error){errorMsg(error.message);}
+  }else{errorMsg(event.data.error || 'Instagram connection cancelled.');}
  }
 });
 document.addEventListener('change',e=>{

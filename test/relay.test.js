@@ -34,7 +34,7 @@ mock.module('../lib/storage.js',{namedExports:{
 const {default:handler}=await import('../api/relay.js');
 process.env.ADMIN_TOKEN='admin-test';
 process.env.CAMPAIGN_WEBHOOK_HOSTS='rewards.example';
-async function call(path,token,body,id,headers={}){
+async function call(path,token,body,id,headers={},method=body?'POST':'GET'){
   if((path==='videos'||path.startsWith('videos/'))&&token===process.env.ADMIN_TOKEN&&headers['x-test-expect-admin']!=='1'){
     let channel=body?.channel;
     if(!channel){
@@ -54,7 +54,7 @@ async function call(path,token,body,id,headers={}){
     key ||= [...channelKeys.values()][0];
     if(key)token=key;
   }
-  const req={url:'/api/v1/'+path,method:body?'POST':'GET',body,headers:{authorization:'Bearer '+token,'idempotency-key':id,...headers}};
+  const req={url:'/api/v1/'+path,method,body,headers:{authorization:'Bearer '+token,'idempotency-key':id,...headers}};
   if(token?.account){
   const timestamp=String(Date.now()),instance=headers['x-worker-instance'] || body?.instance || '';
   const payload=workerPayload(req.method,'/api/v1/'+path,token.account,instance,body?JSON.stringify(body):'');
@@ -97,7 +97,8 @@ test('channel isolation, idempotent uploads, Reel processing and campaign retry'
  assert.equal((await step()).code,200);assert.equal((await step()).code,200);
  assert.equal((await step()).code,502);
  assert.equal((await step()).data.targets.instagram.status,'Delivered');
- assert.equal((await step()).code,200);assert.equal(published,1);assert.equal(deliveries,2);
+ assert.ok((await call('videos/'+id,key)).data.targets.instagram.deliveredAt);
+ assert.equal((await step()).code,409);assert.equal(published,1);assert.equal(deliveries,2);
 });
 test('YouTube resumes from confirmed range and preserves final link',async t=>{
  const {advance}=await import('../lib/publish.js');
@@ -236,51 +237,151 @@ test('YouTube OAuth binds browser and channel, consumes state and hides credenti
  assert.equal(exchanges,1);
 });
 
-test('Instagram OAuth dialog URL matches config and finishes with linked account credentials',async t=>{
+test('Instagram Unified Login exchanges the code and stores the assigned account',async t=>{
  const {startInstagram,finishInstagram}=await import('../lib/instagram-oauth.js');
- process.env.META_CLIENT_SECRET='test-meta-secret';
+  process.env.APP_URL='http://127.0.0.1:3000';
+  process.env.META_CLIENT_ID='test-meta-client-id';
+  process.env.META_CONFIG_ID='test-meta-config-id';
+  process.env.META_APP_SECRET='test-meta-secret';
+  t.after(()=>{delete process.env.META_CLIENT_ID;delete process.env.META_CONFIG_ID;delete process.env.META_APP_SECRET;});
+  for(const key of ['META_CLIENT_ID','META_CONFIG_ID','META_APP_SECRET']){
+    const value=process.env[key];
+    delete process.env[key];
+    await assert.rejects(startInstagram('oauth-channel',{}),error=>error.status===503 && error.message.includes(key));
+    process.env[key]=value;
+  }
+  await call('channels',process.env.ADMIN_TOKEN,{slug:'oauth-channel',name:'OAuth channel'});
  const response=()=>({headers:{},setHeader(k,v){this.headers[k]=v;},end(){this.writableEnded=true;}});
  const start=response();
  const {url}=await startInstagram('oauth-channel',start);
  const auth=new URL(url);
  assert.equal(auth.origin,'https://www.facebook.com');
  assert.equal(auth.pathname,'/dialog/oauth');
- assert.equal(auth.searchParams.get('client_id'),'2290127438585993');
- assert.equal(auth.searchParams.get('config_id'),'1550515130504470');
+ assert.equal(auth.searchParams.get('client_id'),'test-meta-client-id');
+ assert.equal(auth.searchParams.get('config_id'),'test-meta-config-id');
  assert.equal(auth.searchParams.get('display'),'popup');
  assert.equal(auth.searchParams.get('override_default_response_type'),'true');
  assert.equal(auth.searchParams.get('prompt'),'login');
  assert.equal(auth.searchParams.get('response_type'),'code');
  assert.equal(auth.searchParams.get('redirect_uri'),process.env.APP_URL+'/api/v1/oauth/instagram/callback');
  const state=auth.searchParams.get('state');
+  assert.equal(records.get('oauth/'+state).value.redirect,auth.searchParams.get('redirect_uri'));
  const callback=new URL(process.env.APP_URL+'/api/v1/oauth/instagram/callback?state='+state+'&code=meta_auth_code');
 
- t.mock.method(globalThis,'fetch',async(address)=>{
-  if(address.toString().includes('/oauth/access_token')){
-   return Response.json({access_token:'meta-user-access-token'});
+  const calls=[];
+  t.mock.method(globalThis,'fetch',async(address,options)=>{
+   const request=new URL(address);
+   calls.push(request.pathname);
+   if(request.pathname.endsWith('/oauth/access_token')){
+    assert.equal(request.searchParams.get('client_secret'),'test-meta-secret');
+     assert.equal(request.searchParams.get('redirect_uri'),auth.searchParams.get('redirect_uri'));
+    assert.equal(request.searchParams.get('grant_type'),null);
+    return Response.json({access_token:'meta-business-token'});
   }
-  if(address.toString().includes('/me/accounts')){
-   return Response.json({
-    data:[{
-     id:'page123',
-     access_token:'meta-page-access-token',
-     instagram_business_account:{id:'178414999999999',username:'my_ig_creator'}
-    }]
-   });
+   assert.equal(options.headers.Authorization,'Bearer meta-business-token');
+   if(request.pathname.endsWith('/me')){
+    assert.equal(request.searchParams.get('fields'),'client_business_id');
+    return Response.json({client_business_id:'business123'});
   }
-  return Response.json({});
+   if(request.pathname.endsWith('/me/assigned_instagram_accounts')){
+    assert.equal(request.searchParams.get('fields'),'id,username');
+    return Response.json({data:[{id:'178414999999999',username:'my_ig_creator'}]});
+   }
+   throw Error('Unexpected Meta request: '+request.pathname);
  });
 
  const browser={headers:{cookie:start.headers['Set-Cookie'].split(';')[0]}};
  const result=response();
- await finishInstagram(browser,result,callback);
+  const appUrl=process.env.APP_URL;
+  process.env.APP_URL='http://localhost:3001';
+  try{await finishInstagram(browser,result,callback);}
+  finally{process.env.APP_URL=appUrl;}
  assert.match(result.headers.Location,/result=connected/);
  assert.match(result.headers.Location,/platform=instagram/);
 
  const channel=records.get('channels/oauth-channel').value;
- assert.equal(channel.instagram,'meta-page-access-token');
+  assert.equal(channel.instagram,'meta-business-token');
  assert.equal(channel.instagramId,'178414999999999');
  assert.equal(channel.instagramTitle,'@my_ig_creator');
+  assert.equal(channel.instagramClientBusinessId,'business123');
+  assert.equal(channel.instagramConfigId,auth.searchParams.get('config_id'));
+  assert.deepEqual(calls,['/v27.0/oauth/access_token','/v27.0/me','/v27.0/me/assigned_instagram_accounts']);
+});
+
+test('Instagram OAuth logs the failing Meta step without credentials',async t=>{
+  const {startInstagram,finishInstagram}=await import('../lib/instagram-oauth.js');
+  process.env.APP_URL='http://127.0.0.1:3000';
+  process.env.META_CLIENT_ID='test-meta-client-id';
+  process.env.META_CONFIG_ID='test-meta-config-id';
+  process.env.META_APP_SECRET='test-meta-secret';
+  t.after(()=>{delete process.env.META_CLIENT_ID;delete process.env.META_CONFIG_ID;delete process.env.META_APP_SECRET;});
+  await call('channels',process.env.ADMIN_TOKEN,{slug:'oauth-error-channel',name:'OAuth error channel'});
+  const response=()=>({headers:{},setHeader(k,v){this.headers[k]=v;},end(){this.writableEnded=true;}});
+  const start=response();
+  const {url}=await startInstagram('oauth-error-channel',start);
+  const state=new URL(url).searchParams.get('state');
+  const logs=[];
+  t.mock.method(console,'error',(...args)=>logs.push(args));
+  t.mock.method(globalThis,'fetch',async()=>Response.json({error:{message:'Redirect URI does not match',code:100,error_subcode:36008,type:'OAuthException',fbtrace_id:'trace123'}},{status:400}));
+  const result=response();
+  await finishInstagram({headers:{cookie:start.headers['Set-Cookie'].split(';')[0]}},result,new URL(process.env.APP_URL+'/api/v1/oauth/instagram/callback?state='+state+'&code=private-code'));
+  assert.match(result.headers.Location,/error=/);
+  assert.equal(new URL(result.headers.Location,'http://localhost').searchParams.get('stage'),'Meta token exchange');
+  assert.equal(logs.length,1);
+  assert.deepEqual(logs[0][1],{
+    stage:'Meta token exchange',source:'Meta Graph API',httpStatus:400,code:100,subcode:36008,type:'OAuthException',traceId:'trace123',message:'Redirect URI does not match'
+  });
+  assert.ok(!JSON.stringify(logs).includes('test-meta-secret'));
+  assert.ok(!JSON.stringify(logs).includes('private-code'));
+});
+
+test('an existing uploaded video can gain and publish an Instagram target',async t=>{
+  const admin=process.env.ADMIN_TOKEN;
+  const channel='instagram-backfill';
+  await call('channels',admin,{slug:channel,name:'Instagram backfill',youtube:'youtube-token',instagram:'instagram-token',instagramId:'123'});
+  const id=randomUUID();
+  const videoKey=channel+'/campaign/clip.mp4';
+  records.set('jobs/'+id,{tag:'original',value:{id,channel,title:'Existing clip',key:videoKey,bytes:3,created:new Date().toISOString(),targets:{youtube:{done:true,url:'https://youtube.com/shorts/existing'}}}});
+  const add=body=>call('videos/'+id+'/targets/instagram',admin,body);
+  assert.equal((await add({})).code,400);
+  const added=await add({instagramDescription:'A Reel caption'});
+  assert.equal(added.code,200);
+  assert.equal(added.data.targets.instagram.status,'Awaiting publish');
+  assert.equal(added.data.targets.youtube.status,'Published');
+  assert.equal((await add({instagramDescription:'Changed caption'})).data.instagramDescription,'A Reel caption');
+  const remove=()=>call('videos/'+id+'/targets/instagram',admin,{},undefined,{},'DELETE');
+  assert.equal((await remove()).data.targets.instagram,undefined);
+  assert.equal((await remove()).code,200);
+  assert.equal((await add({instagramDescription:'A Reel caption'})).data.targets.instagram.status,'Awaiting publish');
+  const otherId=randomUUID();
+  records.set('jobs/'+otherId,{tag:'original',value:{id:otherId,channel,title:'Existing Reel',key:videoKey,instagramDescription:'Existing caption',created:new Date().toISOString(),targets:{instagram:{done:true,url:'https://www.instagram.com/reel/existing/'}}}});
+  const youtubeAdded=await call('videos/'+otherId+'/targets/youtube',admin,{youtubeDescription:'A Shorts description'});
+  assert.equal(youtubeAdded.code,200);
+  assert.equal(youtubeAdded.data.targets.youtube.status,'Awaiting publish');
+  assert.equal(youtubeAdded.data.targets.instagram.status,'Published');
+
+  t.mock.method(globalThis,'fetch',async(address,options)=>{
+    const path=new URL(address).pathname;
+    if(path.endsWith('/123/media')){
+      assert.equal(options.body.get('video_url'),'https://storage.example/video');
+      assert.equal(options.body.get('caption'),'A Reel caption');
+      return Response.json({id:'container123'});
+    }
+    if(path.endsWith('/container123'))return Response.json({status_code:'FINISHED'});
+    if(path.endsWith('/123/media_publish'))return Response.json({id:'media123'});
+    if(path.endsWith('/media123'))return Response.json({permalink:'https://www.instagram.com/reel/example/'});
+    throw Error('Unexpected Instagram request: '+path);
+  });
+  const publish=()=>call('videos/'+id+'/publish/instagram',admin,{});
+  assert.equal((await publish()).data.targets.instagram.status,'Publishing');
+  assert.equal((await publish()).data.targets.instagram.status,'Publishing');
+  const result=await publish();
+  assert.equal(result.data.targets.instagram.status,'Published');
+  assert.equal(result.data.targets.instagram.url,'https://www.instagram.com/reel/example/');
+  assert.equal((await publish()).code,409);
+  assert.equal(result.data.targets.youtube.url,'https://youtube.com/shorts/existing');
+  assert.equal((await remove()).code,409);
+  assert.equal((await call('videos/'+id,admin)).data.targets.instagram.url,'https://www.instagram.com/reel/example/');
 });
 
 test('dashboard cookie survives refresh and OAuth return, and logout revokes it',async()=>{
@@ -393,12 +494,12 @@ test('published targets dispatch links to the home webhook and allow retry after
    return {ok:true,json:async()=>({accepted:true,jobId:id})};
  });
  try{
-  const first=await call('videos/'+id+'/publish/youtube',admin,{});
+  const first=await call('videos/'+id+'/dispatch/youtube',admin,{});
   assert.equal(first.code,200);assert.equal(first.data.targets.youtube.homeDelivery.accepted,false);
   online=true;
   const retry=await call('videos/'+id+'/dispatch/youtube',admin,{});
   assert.equal(retry.data.targets.youtube.homeDelivery.accepted,true);
-  await call('videos/'+id+'/publish/youtube',admin,{});
+  assert.equal((await call('videos/'+id+'/publish/youtube',admin,{})).code,409);
   assert.equal(calls,2,'Acknowledged delivery is not sent again by a publish retry');
  }finally{delete process.env.HOME_WORKER_URL;delete process.env.HOME_WORKER_SECRET;}
 });

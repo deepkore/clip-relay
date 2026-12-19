@@ -1,13 +1,14 @@
 {
   "0": "reward-profiles.test.js",
-  "1": "relay.js",
+  "1": "instagram-oauth.js",
   "2": "app.js",
   "3": "relay.test.js",
   "4": "package.json",
-  "5": "channel-logo.js",
-  "6": "read",
+  "5": "fail",
+  "6": "fail",
   "7": "database.js",
   "8": "auth.js",
+  "9": "channel-logo.js",
   "10": "vercel.json",
   "11": "oauth-complete.js"
 }
