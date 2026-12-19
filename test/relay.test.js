@@ -26,6 +26,8 @@ mock.module('../lib/storage.js',{namedExports:{
   readUploadLog:async id=>structuredClone([...uploadLogs.values()].find(l=>l.id===id)),
   updateUploadLog:async(id,status,assets)=>Object.assign([...uploadLogs.values()].find(l=>l.id===id),{status,assets}),
   objectInfo:async key=>objects.has(key)?objects.get(key):({bytes:3,contentType:key.endsWith('.jpg')?'image/jpeg':'video/mp4'}),
+  listObjects:async prefix=>[...objects.entries()].filter(([k,v])=>v && (!prefix || k.startsWith(prefix))).map(([key,v])=>({key,lastModified:v.lastModified || new Date(),bytes:v.bytes || 0})),
+  deleteObjects:async keys=>{const deleted=[];for(const key of keys){if(objects.has(key)){objects.delete(key);deleted.push(key);}}return {deleted,errors:[]};},
   fail,ready:()=>true,uploadURL:async key=>'https://storage.example/'+key,downloadURL:async()=>'https://storage.example/video',
   read:async name=>{if(!records.has(name))throw fail(404,'missing');return structuredClone(records.get(name));},
   save:async(name,value,tag)=>{const prev=records.get(name);if(prev?.tag!==tag)throw fail(409,'conflict');const next=randomUUID();records.set(name,{tag:next,value:structuredClone(value)});return next;},
@@ -697,4 +699,60 @@ test('POST /api/v1/videos requires seven fields without internal metadata',async
  }
  const ok=await call('videos',channelKey,valid,randomUUID());
  assert.equal(ok.code,200);
+});
+
+test('cron cleanup deletes published and orphaned R2 objects uploaded before one month ago',async t=>{
+ const admin=process.env.ADMIN_TOKEN;
+ const channel='cleanup-test';
+ await call('channels',admin,{slug:channel,name:'Cleanup Test',youtube:'connected',instagram:'token',instagramId:'123'});
+ const channelKey=(await call('channels/'+channel+'/key',admin,{})).data.key;
+ const now=Date.parse('2026-12-31T08:00:00Z');
+ t.mock.method(Date,'now',()=>now);
+ objects.clear();
+ const nov29=new Date('2026-11-30T04:59:59Z'); // 2026-11-29 23:59:59 EST
+ const nov30=new Date('2026-11-30T05:00:00Z'); // 2026-11-30 00:00:00 EST
+ const nov10=new Date('2026-11-10T15:00:00Z');
+ const pubOldId=randomUUID(),pubEdgeId=randomUUID(),partialId=randomUUID(),leasedId=randomUUID(),noTargetsId=randomUUID();
+ const pubOldVideo=channel+'/camp/old-pub.mp4',pubOldThumb=channel+'/camp/old-pub.jpg';
+ const pubEdgeVideo=channel+'/camp/nov30-pub.mp4',pubEdgeThumb=channel+'/camp/nov30-pub.jpg';
+ const partialVideo=channel+'/camp/partial.mp4',partialThumb=channel+'/camp/partial.jpg';
+ const leasedVideo=channel+'/camp/leased.mp4';
+ const noTargetsVideo=channel+'/camp/no-targets.mp4';
+ const orphanVideo=channel+'/camp/orphan.mp4',orphanThumb=channel+'/camp/orphan.jpg';
+ records.set('jobs/'+pubOldId,{tag:'c1',value:{id:pubOldId,channel,key:pubOldVideo,thumbnailKey:pubOldThumb,created:nov29.toISOString(),targets:{youtube:{done:true},instagram:{done:true}}}});
+ records.set('jobs/'+pubEdgeId,{tag:'c2',value:{id:pubEdgeId,channel,key:pubEdgeVideo,thumbnailKey:pubEdgeThumb,created:nov30.toISOString(),targets:{youtube:{done:true}}}});
+ records.set('jobs/'+partialId,{tag:'c3',value:{id:partialId,channel,key:partialVideo,thumbnailKey:partialThumb,created:nov10.toISOString(),targets:{youtube:{done:true},instagram:{}}}});
+ records.set('jobs/'+leasedId,{tag:'c4',value:{id:leasedId,channel,key:leasedVideo,created:nov10.toISOString(),lease:now+60000,targets:{youtube:{done:true}}}});
+ records.set('jobs/'+noTargetsId,{tag:'c5',value:{id:noTargetsId,channel,key:noTargetsVideo,created:nov10.toISOString(),targets:{}}});
+ objects.set(pubOldVideo,{bytes:100,contentType:'video/mp4',lastModified:nov29});
+ objects.set(pubOldThumb,{bytes:20,contentType:'image/jpeg',lastModified:nov29});
+ objects.set(pubEdgeVideo,{bytes:200,contentType:'video/mp4',lastModified:nov30});
+ objects.set(pubEdgeThumb,{bytes:30,contentType:'image/jpeg',lastModified:nov30});
+ objects.set(partialVideo,{bytes:300,contentType:'video/mp4',lastModified:nov10});
+ objects.set(partialThumb,{bytes:40,contentType:'image/jpeg',lastModified:nov10});
+ objects.set(leasedVideo,{bytes:500,contentType:'video/mp4',lastModified:nov10});
+ objects.set(noTargetsVideo,{bytes:600,contentType:'video/mp4',lastModified:nov10});
+ objects.set(orphanVideo,{bytes:50,contentType:'video/mp4',lastModified:nov29});
+ objects.set(orphanThumb,{bytes:10,contentType:'image/jpeg',lastModified:nov29});
+
+ assert.equal((await call('cron/cleanup',channelKey)).code,403);
+ const dry=await call('cron/cleanup?dryRun=true',admin);
+ assert.equal(dry.code,200);
+ assert.equal(dry.data.cutoffDay,'2026-11-30');
+ assert.equal(dry.data.dryRun,true);
+ assert.deepEqual(dry.data.deleted.sort(),[orphanThumb,orphanVideo,pubOldThumb,pubOldVideo].sort());
+ assert.equal(dry.data.bytesFreed,180);
+ assert.equal(dry.data.skippedCount,4);
+ assert.equal(objects.has(pubOldVideo),true);
+
+ const run=await call('cron/cleanup',admin);
+ assert.equal(run.code,200);
+ assert.equal(run.data.cutoffDay,'2026-11-30');
+ assert.equal(run.data.dryRun,false);
+ assert.equal(run.data.deletedCount,4);
+ assert.equal(run.data.bytesFreed,180);
+ assert.equal(run.data.skippedCount,4);
+ assert.deepEqual(run.data.errors,[]);
+ for(const k of [pubOldVideo,pubOldThumb,orphanVideo,orphanThumb])assert.equal(objects.has(k),false);
+ for(const k of [pubEdgeVideo,pubEdgeThumb,partialVideo,partialThumb,leasedVideo,noTargetsVideo])assert.equal(objects.has(k),true);
 });

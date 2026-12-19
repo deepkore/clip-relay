@@ -18,6 +18,12 @@
       "timezone": "America/New_York",
       "path": "/api/v1/cron/publish",
       "requestMethod": "GET"
+    },
+    "cleanup-r2-monthly": {
+      "schedule": "0 3 1 * *",
+      "timezone": "America/New_York",
+      "path": "/api/v1/cron/cleanup",
+      "requestMethod": "GET"
     }
   },
   "rewrites": [
