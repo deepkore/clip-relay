@@ -60,7 +60,7 @@ async function run(req,res){
   let scope,workerAccount;
   if(!admin && req.headers['x-worker-account']){
     const accountId=req.headers['x-worker-account'];
-    const raw=typeof req.body==='string'?req.body:(req.body?JSON.stringify(req.body):'');
+    const raw=method==='GET' || method==='HEAD'?'':typeof req.body==='string'?req.body:(req.body?JSON.stringify(req.body):'');
     const payload=workerPayload(method,'/api/v1/'+route.join('/'),accountId,req.headers['x-worker-instance'],raw);
     if(!process.env.CLIPRELAY_SECRET || process.env.CLIPRELAY_SECRET===process.env.HOME_WORKER_SECRET || !verifyWebhook(process.env.CLIPRELAY_SECRET,req.headers['x-cliprelay-timestamp'],payload,req.headers['x-cliprelay-signature']))throw fail(401,'Invalid worker signature.');
     await rewardAccount(accountId);

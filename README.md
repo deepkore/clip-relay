@@ -119,9 +119,8 @@ Replace `creator-a` with your dashboard reward account ID. No Cloudflare account
 | `HOME_WORKER_SECRET` | Both | Matching webhook secret, at least 32 characters |
 | `CLIPRELAY_SECRET` | Both | Matching callback secret, different from the webhook secret |
 | `REWARD_ACCOUNT_IDS` | Worker `.env` | Comma-separated dashboard reward account IDs |
-| `HOME_WORKER_URL` | Vercel, optional | Full static webhook URL used only if there is no active tunnel |
 
-Deploy the updated app, remove any obsolete IP/ngrok `HOME_WORKER_URL` unless intentionally keeping a fallback, and redeploy after environment changes. The worker advertises future URL changes automatically without further Vercel configuration. It only advertises validated Quick Tunnel origins; expired account leases are ignored.
+The worker advertises future URL changes automatically without further Vercel configuration. The server sends webhooks only through validated Quick Tunnel origins with active account leases.
 
 Preserve existing `.env`, queue and browser profiles during migration. Remove obsolete `NGROK_URL`/`NGROK_BIN` from the worker settings; your other apps' ngrok domains and configuration are untouched. Wait for the worker to log its active URL and send a heartbeat, then use **Send to home PC** in Activity to test a real submission. `npm run check` verifies outgoing API access only.
 

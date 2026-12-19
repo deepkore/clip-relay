@@ -348,9 +348,12 @@ test('an existing uploaded video can gain and publish an Instagram target',async
   assert.equal(added.code,200);
   assert.equal(added.data.targets.instagram.status,'Awaiting publish');
   assert.equal(added.data.targets.youtube.status,'Published');
+  assert.deepEqual(records.get('jobs/'+id).value.targets.instagram,{});
+  assert.equal(records.get('jobs/'+id).value.manualTargets,undefined);
   assert.equal((await add({instagramDescription:'Changed caption'})).data.instagramDescription,'A Reel caption');
   const remove=()=>call('videos/'+id+'/targets/instagram',admin,{},undefined,{},'DELETE');
   assert.equal((await remove()).data.targets.instagram,undefined);
+  assert.equal(records.get('jobs/'+id).value.manualTargets,undefined);
   assert.equal((await remove()).code,200);
   assert.equal((await add({instagramDescription:'A Reel caption'})).data.targets.instagram.status,'Awaiting publish');
   const otherId=randomUUID();
@@ -485,10 +488,11 @@ test('published targets dispatch links to the home webhook and allow retry after
  const admin=process.env.ADMIN_TOKEN,id=randomUUID();
  const url='https://www.youtube.com/watch?v=home-test';
  records.set('jobs/'+id,{tag:'dispatch-test',value:{id,channel:'owner-first',rewardAccountId:'owner-a',rewardPlatform:'contentrewards',created:new Date().toISOString(),campaignUrls:['https://contentrewards.com/c/campaigns/test'],targets:{youtube:{done:true,url}}}});
- process.env.HOME_WORKER_URL='https://home.example/home-worker/webhook';process.env.HOME_WORKER_SECRET='h'.repeat(64);
+ process.env.HOME_WORKER_SECRET='h'.repeat(64);
+ records.set('workers/owner-a',{tag:'dispatch-worker',value:{expires:Date.now()+90000,tunnelUrl:'https://home.trycloudflare.com'}});
  let online=false,calls=0;
  t.mock.method(globalThis,'fetch',async(endpoint,options)=>{
-   calls++;assert.equal(endpoint.href,process.env.HOME_WORKER_URL);
+   calls++;assert.equal(endpoint.href,'https://home.trycloudflare.com/home-worker/webhook');
    assert.equal(JSON.parse(options.body).url,url);
    if(!online)throw Error('offline');
    return {ok:true,json:async()=>({accepted:true,jobId:id})};
@@ -501,7 +505,7 @@ test('published targets dispatch links to the home webhook and allow retry after
   assert.equal(retry.data.targets.youtube.homeDelivery.accepted,true);
   assert.equal((await call('videos/'+id+'/publish/youtube',admin,{})).code,409);
   assert.equal(calls,2,'Acknowledged delivery is not sent again by a publish retry');
- }finally{delete process.env.HOME_WORKER_URL;delete process.env.HOME_WORKER_SECRET;}
+ }finally{records.delete('workers/owner-a');delete process.env.HOME_WORKER_SECRET;}
 });
 
 
@@ -639,6 +643,18 @@ test('cron publisher selects oldest video per channel and campaign and dispatche
  assert.ok(job1Done.data.targets.youtube.publishedAt);
  const secondRun=await call('cron/publish',admin);
  assert.ok(!secondRun.data.published.some(p=>p.id===id2));
+});
+
+test('cron publishes targets even when legacy manual markers are present',async()=>{
+ const admin=process.env.ADMIN_TOKEN;
+ const channel='manual-target-cron';
+ await call('channels',admin,{slug:channel,name:'Manual target',youtube:'connected'});
+ const id=randomUUID();
+ records.set('jobs/'+id,{tag:'initial',value:{id,channel,campaignName:id,created:new Date().toISOString(),bytes:3,manualTargets:['youtube'],targets:{youtube:{videoId:'v123',manualOnly:true}}}});
+ const result=await call('cron/publish',admin);
+ assert.equal(result.code,200);
+ assert.ok(result.data.published.some(item=>item.id===id));
+ assert.equal((await call('videos/'+id,admin)).data.targets.youtube.status,'Published');
 });
 
 test('cron publisher keeps matching campaign names separate across channels',async()=>{
