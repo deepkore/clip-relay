@@ -1,114 +1,120 @@
 # Graph Report - ClippingPostingSoftware  (2026-12-19)
 
 ## Corpus Check
-- 43 files · ~19,064 words
+- 45 files · ~21,617 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 5 file(s) not represented in the graph (top: .css 2, .graphify-bak 1, .example 1)
 
 ## Summary
-- 261 nodes · 760 edges · 10 communities (9 shown, 1 thin omitted)
-- Extraction: 99% EXTRACTED · 1% INFERRED · 0% AMBIGUOUS · INFERRED: 5 edges (avg confidence: 0.85)
+- 289 nodes · 847 edges · 12 communities (10 shown, 2 thin omitted)
+- Extraction: 99% EXTRACTED · 1% INFERRED · 0% AMBIGUOUS · INFERRED: 6 edges (avg confidence: 0.85)
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `83c9e4e5`
+- Built from commit: `9335f4c7`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
 ## Community Hubs (Navigation)
-- instagram-oauth.js
+- reward-profiles.test.js
+- channel-logo.js
 - app.js
 - relay.test.js
 - package.json
-- fail
+- storage.js
 - fail
 - database.js
-- auth.js
+- home-worker.js
+- campaignPage
 - vercel.json
 - oauth-complete.js
 
 ## God Nodes (most connected - your core abstractions)
 1. `fail()` - 47 edges
-2. `run()` - 28 edges
-3. `read()` - 26 edges
-4. `save()` - 24 edges
-5. `videoRoute()` - 19 edges
+2. `run()` - 29 edges
+3. `read()` - 25 edges
+4. `videoRoute()` - 22 edges
+5. `save()` - 22 edges
 6. `channelRoute()` - 19 edges
-7. `createVideo()` - 15 edges
-8. `render()` - 14 edges
-9. `cronRoute()` - 13 edges
-10. `esc()` - 13 edges
+7. `cronRoute()` - 19 edges
+8. `createVideo()` - 16 edges
+9. `render()` - 14 edges
+10. `saveRecord()` - 13 edges
 
 ## Surprising Connections (you probably didn't know these)
-- `run()` --calls--> `finishInstagram()`  [EXTRACTED]
-  api/relay.js → lib/instagram-oauth.js
-- `run()` --calls--> `workerRequest()`  [EXTRACTED]
+- `run()` --indirect_call--> `publicWorkerAccount()`  [INFERRED]
   api/relay.js → lib/home-worker.js
+- `run()` --indirect_call--> `publicChannel()`  [INFERRED]
+  api/relay.js → lib/relay/shared.js
+- `run()` --indirect_call--> `publicJob()`  [INFERRED]
+  api/relay.js → lib/relay/shared.js
 - `run()` --calls--> `verifyWebhook()`  [EXTRACTED]
   api/relay.js → lib/worker-protocol.js
 - `run()` --calls--> `workerPayload()`  [EXTRACTED]
   api/relay.js → lib/worker-protocol.js
-- `run()` --calls--> `fail()`  [EXTRACTED]
-  api/relay.js → lib/storage.js
 
 ## Import Cycles
 - None detected.
 
-## Communities (10 total, 1 thin omitted)
+## Communities (12 total, 2 thin omitted)
 
-### Community 1 - "instagram-oauth.js"
-Cohesion: 0.54
-Nodes (7): config(), cookie(), digest(), finishInstagram(), metaJson(), safeErrorMessage(), startInstagram()
+### Community 1 - "channel-logo.js"
+Cohesion: 0.19
+Nodes (11): cachedLogo(), channelLogo(), imageData(), pending, retrieve(), youtubeClient(), inspectShorts(), shortsMetadata() (+3 more)
 
 ### Community 2 - "app.js"
-Cohesion: 0.13
-Nodes (37): activityChannel(), api(), campaignRow(), cards(), channels, connect(), edit(), editReward() (+29 more)
+Cohesion: 0.12
+Nodes (39): activityChannel(), api(), campaignRow(), cards(), channels, connect(), edit(), editReward() (+31 more)
 
 ### Community 3 - "relay.test.js"
-Cohesion: 0.08
-Nodes (22): sendHomeWebhook(), activeWorkerTunnel(), assertWorkerLease(), tunnelOrigin(), workerRecord(), workerRequest(), formatter, publishDay() (+14 more)
+Cohesion: 0.11
+Nodes (11): verifyWebhook(), webhookSignature(), workerPayload(), png, records, records, call(), channelKeys (+3 more)
 
 ### Community 4 - "package.json"
-Cohesion: 0.08
-Nodes (32): cachedLogo(), channelLogo(), imageData(), pending, retrieve(), youtubeClient(), dependencies, @aws-sdk/client-s3@^3.1163.0 (+24 more)
+Cohesion: 0.09
+Nodes (27): dependencies, @aws-sdk/client-s3@^3.1163.0, @aws-sdk/s3-request-presigner@^3.1163.0, google-auth-library@^11.3.4, googleapis@^190.0.0, mp4box@^2.5.0, pg@^8.23.1, devDependencies (+19 more)
 
-### Community 5 - "fail"
-Cohesion: 0.22
-Nodes (17): advance(), checked(), instagram(), validateEndpoint(), inspectShorts(), shortsMetadata(), downloadURL(), fail() (+9 more)
+### Community 5 - "storage.js"
+Cohesion: 0.19
+Nodes (20): campaignName(), sendHomeWebhook(), advance(), checked(), formatter, previousMonthDay(), publishDay(), publishTimezone (+12 more)
 
 ### Community 6 - "fail"
-Cohesion: 0.18
-Nodes (38): handler(), run(), campaignName(), channelCampaigns(), normalizeCampaigns(), campaignPage(), publicWorkerAccount(), channelRoute() (+30 more)
+Cohesion: 0.14
+Nodes (51): handler(), run(), checkBrowserRequest(), login(), logout(), sameSecret(), sessionFor(), setCookie() (+43 more)
 
 ### Community 7 - "database.js"
-Cohesion: 0.10
-Nodes (14): files, [channel, file, thumbnailFileArg, campaignNameArg, title], createUploadLog(), databasePool(), error(), listRecords(), readRecord(), readUploadLog() (+6 more)
+Cohesion: 0.16
+Nodes (23): campaignFields, campaignForJob(), channelData(), createUploadLog(), databasePool(), entityRecord(), entityStores, error() (+15 more)
 
-### Community 8 - "auth.js"
-Cohesion: 0.47
-Nodes (7): checkBrowserRequest(), login(), logout(), sameSecret(), sessionFor(), setCookie(), tokenFrom()
+### Community 8 - "home-worker.js"
+Cohesion: 0.62
+Nodes (6): activeWorkerTunnel(), assertWorkerLease(), publicWorkerAccount(), tunnelOrigin(), workerRecord(), workerRequest()
+
+### Community 9 - "campaignPage"
+Cohesion: 0.67
+Nodes (3): campaignAvailability(), campaignPage(), requireCampaignsAvailable()
 
 ### Community 10 - "vercel.json"
-Cohesion: 0.11
-Nodes (18): maxDuration, framework, functions, api/relay.js, headers, outputDirectory, path, requestMethod (+10 more)
+Cohesion: 0.08
+Nodes (23): maxDuration, path, requestMethod, schedule, timezone, framework, functions, api/relay.js (+15 more)
 
 ## Knowledge Gaps
-- **1 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
+- **2 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
 ## Suggested Questions
 _Questions this graph is uniquely positioned to answer:_
 
-- **Why does `createPublisher()` connect `relay.test.js` to `app.js`?**
-  _High betweenness centrality (0.121) - this node is a cross-community bridge._
+- **Why does `createPublisher()` connect `app.js` to `relay.test.js`?**
+  _High betweenness centrality (0.110) - this node is a cross-community bridge._
 - **Are the 3 inferred relationships involving `run()` (e.g. with `publicWorkerAccount()` and `publicChannel()`) actually correct?**
   _`run()` has 3 INFERRED edges - model-reasoned connections that need verification._
 - **Should `app.js` be split into smaller, more focused modules?**
-  _Cohesion score 0.13360323886639677 - nodes in this community are weakly interconnected._
-- **Why does `fail()` connect `fail` to `auth.js`, `instagram-oauth.js`, `relay.test.js`, `fail`?**
-  _High betweenness centrality (0.078) - this node is a cross-community bridge._
+  _Cohesion score 0.11517165005537099 - nodes in this community are weakly interconnected._
+- **Why does `fail()` connect `fail` to `home-worker.js`, `channel-logo.js`, `storage.js`?**
+  _High betweenness centrality (0.065) - this node is a cross-community bridge._
 - **Should `relay.test.js` be split into smaller, more focused modules?**
-  _Cohesion score 0.07822410147991543 - nodes in this community are weakly interconnected._
-- **Why does `google-auth-library` connect `package.json` to `relay.test.js`?**
-  _High betweenness centrality (0.039) - this node is a cross-community bridge._
+  _Cohesion score 0.11330049261083744 - nodes in this community are weakly interconnected._
+- **Why does `google-auth-library` connect `package.json` to `channel-logo.js`, `relay.test.js`?**
+  _High betweenness centrality (0.034) - this node is a cross-community bridge._
 - **Should `package.json` be split into smaller, more focused modules?**
-  _Cohesion score 0.07899159663865546 - nodes in this community are weakly interconnected._
+  _Cohesion score 0.08994708994708994 - nodes in this community are weakly interconnected._

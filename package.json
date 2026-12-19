@@ -9,7 +9,8 @@
   "scripts": {
     "dev": "node --env-file-if-exists=.env dev.js",
     "test": "node --experimental-test-module-mocks --test",
-    "db:setup": "node --env-file=.env scripts/setup-database.js"
+    "db:setup": "node --env-file=.env scripts/setup-database.js",
+    "db:check": "node --env-file=.env scripts/check-entity-migration.js"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1163.0",

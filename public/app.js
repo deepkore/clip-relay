@@ -58,7 +58,7 @@ function editReward(id){
    await reload();
  });
 }
-function campaignRow(c={}){return '<div class="campaign-row"><label>Campaign name<input data-campaign-name value="'+esc(c.name)+'" maxlength="150" placeholder="Summer campaign" required></label><label>Campaign URL<input data-campaign-url value="'+esc(c.url)+'" type="url" placeholder="https://contentrewards.com/c/campaigns/..." required></label><button type="button" class="textbtn" data-remove-campaign>Remove campaign</button></div>';}
+function campaignRow(c={}){return '<div class="campaign-row" data-campaign-id="'+esc(c.id || '')+'"><label>Campaign name<input data-campaign-name value="'+esc(c.name)+'" maxlength="150" placeholder="Summer campaign" required></label><label>Campaign URL<input data-campaign-url value="'+esc(c.url)+'" type="url" placeholder="https://contentrewards.com/c/campaigns/..." required></label><button type="button" class="textbtn" data-remove-campaign>Remove campaign</button></div>';}
 function logoImage(logo){return typeof logo==='string' && /^data:image\/(png|jpeg|webp);base64,/.test(logo)?'<img src="'+esc(logo)+'" alt="" width="43" height="43" decoding="async">':icon('wave');}
 function edit(slug){
  if(!demo&&!admin)return connect();
@@ -68,7 +68,7 @@ function edit(slug){
  ('<section class="account"><h3>YouTube</h3><p>'+esc(c.youtubeTitle || (c.youtube?'Connected':'Connect your YouTube channel to publish videos.'))+'</p>'+(slug?'<button type="button" class="secondary" data-youtube="'+esc(slug)+'">'+(c.youtube?'Reconnect YouTube':'Connect YouTube')+'</button>':'<p>Save this channel to connect YouTube.</p>')+'</section>'+
  '<section class="account"><h3>Instagram</h3><p>'+esc(c.instagramTitle || (c.instagram?'Connected':'Connect your Instagram account to publish Reels.'))+'</p>'+(slug?'<button type="button" class="secondary" data-instagram="'+esc(slug)+'">'+(c.instagram?'Reconnect Instagram':'Connect Instagram')+'</button>':'<p>Save this channel to connect Instagram.</p>')+'</section><details><summary>Alternative webhook delivery</summary>'+field('Campaign ID','campaign',c.campaign)+field('Submission webhook URL','webhook',c.webhook,'type="url"')+secret('Webhook bearer token','webhookToken')+'</details>');
  modal(slug?'Edit channel':'Add channel',fields,slug?'Save changes':'Create channel',async d=>{
-  d.campaigns=[...document.querySelectorAll('#campaignRows .campaign-row')].map(row=>({name:row.querySelector('[data-campaign-name]').value.trim(),url:row.querySelector('[data-campaign-url]').value.trim()}));
+  d.campaigns=[...document.querySelectorAll('#campaignRows .campaign-row')].map(row=>({...(row.dataset.campaignId?{id:row.dataset.campaignId}:{}),name:row.querySelector('[data-campaign-name]').value.trim(),url:row.querySelector('[data-campaign-url]').value.trim()}));
   if(demo){if(!slug&&channels.some(x=>x.slug===d.slug))throw Error('That folder is already in use.');if(slug)Object.assign(c,d);else channels.push(d);}
   else{for(const k of ['youtube','instagram','webhookToken'])if(!d[k])delete d[k];await api('channels'+(slug?'/'+slug:''),d);}
   await reload();msg(slug?'Channel updated':'Channel created');});

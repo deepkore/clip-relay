@@ -6,6 +6,7 @@ import {rewardAccount} from '../lib/reward-accounts.js';
 import {sessionFor,login,logout,checkBrowserRequest} from '../lib/auth.js';
 import {finishYouTube} from '../lib/youtube-oauth.js';
 import {finishInstagram} from '../lib/instagram-oauth.js';
+import {resolveJobCampaign} from '../lib/campaigns.js';
 import {hash,same,uuid,publicChannel,publicJob} from '../lib/relay/shared.js';
 import {cronRoute} from '../lib/relay/cron.js';
 import {rewardAccountRoute,channelRoute} from '../lib/relay/admin.js';
@@ -87,6 +88,8 @@ async function run(req,res){
     restricted();
     const [channels,jobs,rewardAccounts]=await Promise.all([list('channels'),list('jobs'),list('rewardAccounts')]);
     const accounts=await Promise.all(rewardAccounts.map(publicWorkerAccount));
+    const bySlug=new Map(channels.map(channel=>[channel.slug,channel]));
+    for(const job of jobs)resolveJobCampaign(job,bySlug.get(job.channel));
     return {rewardAccounts:accounts,channels:channels.map(publicChannel),jobs:jobs.sort((a,b)=>b.created.localeCompare(a.created)).map(publicJob)};
   }
   if(group==='cron'){

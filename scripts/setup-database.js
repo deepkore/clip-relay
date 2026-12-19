@@ -1,11 +1,19 @@
-import { databasePool, schema } from '../lib/database.js';
+import { databasePool, schema, migrateEntityRecords } from '../lib/database.js';
 
+let pool,client;
 try{
-  await databasePool().query(schema);
+  pool=databasePool();
+  client=await pool.connect();
+  await client.query('BEGIN');
+  await client.query(schema);
+  await migrateEntityRecords(client);
+  await client.query('COMMIT');
   console.log('PostgreSQL schema is ready.');
 }catch(error){
+  if(client)await client.query('ROLLBACK');
   console.error('Database setup failed:',error.code || error.name);
   process.exitCode=1;
 }finally{
-  if(process.env.DATABASE_URL)await databasePool().end();
+  client?.release();
+  if(pool)await pool.end();
 }

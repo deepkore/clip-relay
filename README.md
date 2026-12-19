@@ -41,7 +41,7 @@ Run commands from the project root using Node.js 22.13 or later on the 22.x line
    npm run db:setup
    ```
 
-   Database setup connects to the database in `.env` and creates missing tables and indexes.
+   Database setup connects to the database in `.env`, creates missing tables and indexes, and migrates existing channel, reward account, and job records into their dedicated tables in one transaction.
 
 4. Start the dashboard:
 
@@ -78,7 +78,8 @@ These are all scripts currently defined in `package.json`:
 | Command | Purpose | When to use |
 |---|---|---|
 | `npm run dev` | Start the local dashboard and API; loads `.env` if present. | Local development; keep its terminal running. |
-| `npm run db:setup` | Create the PostgreSQL records table and index if missing; requires `.env`. | Before first live use of a database. |
+| `npm run db:setup` | Create PostgreSQL tables and migrate legacy reward accounts, channels, campaigns, and jobs; requires `.env`. | Before using this version against an existing database. |
+| `npm run db:check` | Count legacy records and missing references without changing data. | Before a database migration. |
 | `npm --prefix home-worker run login -- <reward-account-id>` | Open the account's persistent browser profile for interactive sign-in. | Once per reward account, or when its login expires. |
 | `npm --prefix home-worker start` | Start the worker and its Cloudflare Quick Tunnel. | Manual operation after installing cloudflared. |
 | `npm --prefix home-worker run check` | Verify signed worker-to-server connectivity without submitting clips. | Worker setup; stop the running worker first. |
@@ -94,6 +95,8 @@ The standalone worker handles browser submission automatically after publication
 The browser worker is now a separate application in [home-worker](home-worker/README.md). It has its own package, environment file, startup task and tests, and can be copied to another PC without the server code. See that README for Cloudflare Quick Tunnel setup and migration.
 
 The worker starts a Cloudflare Quick Tunnel to its local webhook port (4317). It reports its temporary HTTPS `*.trycloudflare.com` origin in signed heartbeats every 30 seconds and attempts an immediate update when it changes. The server stores the URL with the account's 90-second lease and routes each job to its reward account's active worker. Tunnel exits trigger a restart after five seconds. The HMAC webhook, local queue and campaign claim/confirm flow remain unchanged.
+
+Before starting a new social post for a Content Rewards campaign, manual publishing and cron check the campaign's public status and remaining budget. A paused, exhausted, or unverifiable campaign blocks the publish. Cron leaves that video eligible for a later run when the campaign resumes. The check cannot guarantee the campaign will remain open through the later submission step.
 
 ### Cloudflare Quick Tunnel quick start
 
@@ -300,6 +303,10 @@ Channel create/edit requests accept named campaigns:
 {"campaigns":[{"name":"summer-campaign","url":"https://contentrewards.com/c/campaigns/summer"}]}
 ```
 
-Channel settings provide Add campaign and Remove campaign controls with separate name and URL inputs. Names and URLs must each be unique within a channel. Existing URL-only configurations are presented with names derived from their URL slugs and can be renamed. New jobs capture the resolved URL; retries and existing jobs retain their original mapping after channel edits. No database schema migration is needed.
+Channel settings provide Add campaign and Remove campaign controls with separate name and URL inputs. Names and URLs must each be unique within a channel. Existing URL-only configurations are presented with names derived from their URL slugs and can be renamed. Every campaign has a stable ID. Unpublished jobs use that ID to resolve the current URL; completed social posts and campaign submissions keep the URL they used. Removing a campaign deactivates it so existing jobs retain their reference, but unpublished jobs cannot publish until the campaign is restored.
+
+Reward accounts store `platform` in a dedicated column. Channels have an internal UUID primary key, a unique slug, a reward account foreign key, and separate YouTube/Instagram account ID columns. Campaigns reference `channels.id` through `channel_id`. Jobs store only `campaign_id` for ownership; channel and reward account are derived by joining through the campaign. There is no reward bindings table. Channel campaign lists are assembled from `cliprelay_campaigns` for the API. Legacy webhook or multi-campaign jobs receive an inactive campaign reference with a nullable URL to retain their channel relationship and existing routing history. Other application records remain in `cliprelay_records`.
+
+Run `npm run db:check`, pause publishing and worker callbacks, then run `npm run db:setup` and deploy this API version together. The migration verifies legacy reward bindings against channel ownership before deleting the old generic rows, and rolls back on a mismatch. This migration targets the original generic-record schema; earlier draft schemas in this conversation were not deployed. Keep the existing `ENCRYPTION_KEY` so credentials remain readable.
 
 `hookText`, `caption`, and the general `description` are no longer required, stored for new jobs, or returned by the video API. Older clients may still send them; they are ignored. Publishing uses `youtubeDescription` and `instagramDescription`. Existing jobs retain their legacy caption fallback so they remain publishable.
