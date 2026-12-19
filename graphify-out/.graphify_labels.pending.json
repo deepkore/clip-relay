@@ -7,8 +7,9 @@
   "5": "storage.js",
   "6": "fail",
   "7": "database.js",
-  "8": "home-worker.js",
+  "8": "auth.js",
   "9": "campaignPage",
   "10": "vercel.json",
-  "11": "oauth-complete.js"
+  "11": "oauth-complete.js",
+  "12": "instagram-oauth.js"
 }

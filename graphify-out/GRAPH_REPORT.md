@@ -1,17 +1,17 @@
 # Graph Report - ClippingPostingSoftware  (2026-12-19)
 
 ## Corpus Check
-- 45 files · ~21,617 words
+- 46 files · ~21,717 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 5 file(s) not represented in the graph (top: .css 2, .graphify-bak 1, .example 1)
 
 ## Summary
-- 289 nodes · 847 edges · 12 communities (10 shown, 2 thin omitted)
+- 292 nodes · 854 edges · 13 communities (11 shown, 2 thin omitted)
 - Extraction: 99% EXTRACTED · 1% INFERRED · 0% AMBIGUOUS · INFERRED: 6 edges (avg confidence: 0.85)
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `9335f4c7`
+- Built from commit: `ee92c63b`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -24,10 +24,11 @@
 - storage.js
 - fail
 - database.js
-- home-worker.js
+- auth.js
 - campaignPage
 - vercel.json
 - oauth-complete.js
+- instagram-oauth.js
 
 ## God Nodes (most connected - your core abstractions)
 1. `fail()` - 47 edges
@@ -35,28 +36,28 @@
 3. `read()` - 25 edges
 4. `videoRoute()` - 22 edges
 5. `save()` - 22 edges
-6. `channelRoute()` - 19 edges
-7. `cronRoute()` - 19 edges
+6. `cronRoute()` - 19 edges
+7. `channelRoute()` - 19 edges
 8. `createVideo()` - 16 edges
 9. `render()` - 14 edges
-10. `saveRecord()` - 13 edges
+10. `esc()` - 13 edges
 
 ## Surprising Connections (you probably didn't know these)
-- `run()` --indirect_call--> `publicWorkerAccount()`  [INFERRED]
-  api/relay.js → lib/home-worker.js
-- `run()` --indirect_call--> `publicChannel()`  [INFERRED]
-  api/relay.js → lib/relay/shared.js
-- `run()` --indirect_call--> `publicJob()`  [INFERRED]
-  api/relay.js → lib/relay/shared.js
 - `run()` --calls--> `verifyWebhook()`  [EXTRACTED]
   api/relay.js → lib/worker-protocol.js
 - `run()` --calls--> `workerPayload()`  [EXTRACTED]
   api/relay.js → lib/worker-protocol.js
+- `run()` --calls--> `cronRoute()`  [EXTRACTED]
+  api/relay.js → lib/relay/cron.js
+- `run()` --calls--> `checkBrowserRequest()`  [EXTRACTED]
+  api/relay.js → lib/auth.js
+- `run()` --calls--> `login()`  [EXTRACTED]
+  api/relay.js → lib/auth.js
 
 ## Import Cycles
 - None detected.
 
-## Communities (12 total, 2 thin omitted)
+## Communities (13 total, 2 thin omitted)
 
 ### Community 1 - "channel-logo.js"
 Cohesion: 0.19
@@ -76,19 +77,19 @@ Nodes (27): dependencies, @aws-sdk/client-s3@^3.1163.0, @aws-sdk/s3-request-pres
 
 ### Community 5 - "storage.js"
 Cohesion: 0.19
-Nodes (20): campaignName(), sendHomeWebhook(), advance(), checked(), formatter, previousMonthDay(), publishDay(), publishTimezone (+12 more)
+Nodes (21): campaignName(), advance(), checked(), formatter, previousMonthDay(), publishDay(), publishTimezone, instagram() (+13 more)
 
 ### Community 6 - "fail"
-Cohesion: 0.14
-Nodes (51): handler(), run(), checkBrowserRequest(), login(), logout(), sameSecret(), sessionFor(), setCookie() (+43 more)
+Cohesion: 0.18
+Nodes (42): handler(), run(), channelCampaigns(), normalizeCampaigns(), resolveJobCampaign(), sendHomeWebhook(), activeWorkerTunnel(), assertWorkerLease() (+34 more)
 
 ### Community 7 - "database.js"
-Cohesion: 0.16
-Nodes (23): campaignFields, campaignForJob(), channelData(), createUploadLog(), databasePool(), entityRecord(), entityStores, error() (+15 more)
+Cohesion: 0.14
+Nodes (25): campaignFields, campaignForJob(), channelData(), createUploadLog(), databasePool(), entityRecord(), entityStores, error() (+17 more)
 
-### Community 8 - "home-worker.js"
-Cohesion: 0.62
-Nodes (6): activeWorkerTunnel(), assertWorkerLease(), publicWorkerAccount(), tunnelOrigin(), workerRecord(), workerRequest()
+### Community 8 - "auth.js"
+Cohesion: 0.47
+Nodes (7): checkBrowserRequest(), login(), logout(), sameSecret(), sessionFor(), setCookie(), tokenFrom()
 
 ### Community 9 - "campaignPage"
 Cohesion: 0.67
@@ -98,6 +99,10 @@ Nodes (3): campaignAvailability(), campaignPage(), requireCampaignsAvailable()
 Cohesion: 0.08
 Nodes (23): maxDuration, path, requestMethod, schedule, timezone, framework, functions, api/relay.js (+15 more)
 
+### Community 12 - "instagram-oauth.js"
+Cohesion: 0.54
+Nodes (7): config(), cookie(), digest(), finishInstagram(), metaJson(), safeErrorMessage(), startInstagram()
+
 ## Knowledge Gaps
 - **2 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
@@ -105,15 +110,15 @@ Nodes (23): maxDuration, path, requestMethod, schedule, timezone, framework, fun
 _Questions this graph is uniquely positioned to answer:_
 
 - **Why does `createPublisher()` connect `app.js` to `relay.test.js`?**
-  _High betweenness centrality (0.110) - this node is a cross-community bridge._
+  _High betweenness centrality (0.109) - this node is a cross-community bridge._
 - **Are the 3 inferred relationships involving `run()` (e.g. with `publicWorkerAccount()` and `publicChannel()`) actually correct?**
   _`run()` has 3 INFERRED edges - model-reasoned connections that need verification._
 - **Should `app.js` be split into smaller, more focused modules?**
   _Cohesion score 0.11517165005537099 - nodes in this community are weakly interconnected._
-- **Why does `fail()` connect `fail` to `home-worker.js`, `channel-logo.js`, `storage.js`?**
-  _High betweenness centrality (0.065) - this node is a cross-community bridge._
+- **Why does `fail()` connect `fail` to `auth.js`, `channel-logo.js`, `instagram-oauth.js`, `storage.js`?**
+  _High betweenness centrality (0.064) - this node is a cross-community bridge._
 - **Should `relay.test.js` be split into smaller, more focused modules?**
-  _Cohesion score 0.11330049261083744 - nodes in this community are weakly interconnected._
+  _Cohesion score 0.11375661375661375 - nodes in this community are weakly interconnected._
 - **Why does `google-auth-library` connect `package.json` to `channel-logo.js`, `relay.test.js`?**
   _High betweenness centrality (0.034) - this node is a cross-community bridge._
 - **Should `package.json` be split into smaller, more focused modules?**
