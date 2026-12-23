@@ -5,12 +5,15 @@ import {randomBytes,randomUUID} from 'node:crypto';
 test('PostgreSQL persists metadata, encrypts credentials and rejects stale writes',{skip:!process.env.TEST_DATABASE_URL},async()=>{
  process.env.DATABASE_URL=process.env.TEST_DATABASE_URL;
  process.env.ENCRYPTION_KEY=randomBytes(32).toString('hex');
- const {databasePool,schema,migrateEntityRecords,saveRecord,readRecord,listRecords,createUploadLog,updateUploadLog,readUploadLog}=await import('../lib/database.js');
+ const {databasePool,schema,migrateEntityRecords,migrateJobStorage,migrateRewardAccountStorage,saveRecord,readRecord,listRecords,createUploadLog,updateUploadLog,readUploadLog}=await import('../lib/database.js');
  const {resolveJobCampaign}=await import('../lib/campaigns.js');
  const pool=databasePool();
  const client=await pool.connect();
  try{
   await client.query('BEGIN');
+  const testSchema='cliprelay_test_'+randomUUID().replaceAll('-','');
+  await client.query('CREATE SCHEMA '+testSchema);
+  await client.query('SET LOCAL search_path TO '+testSchema+',public');
   await client.query(schema);
   const kind='test-'+randomUUID();
   const name=kind+'/channel';
@@ -42,6 +45,9 @@ test('PostgreSQL persists metadata, encrypts credentials and rejects stale write
   assert.equal((await readUploadLog(uploadId,client)).status,'uploaded');
   const accountId='account-'+randomUUID(),channelId='channel-'+randomUUID(),jobId=randomUUID();
   await saveRecord('rewardAccounts/'+accountId,{id:accountId,name:'Creator',platform:'contentrewards'},undefined,client);
+  const storedAccount=(await client.query('SELECT id,name,platform FROM cliprelay_reward_accounts WHERE id=$1',[accountId])).rows[0];
+  assert.deepEqual(storedAccount,{id:accountId,name:'Creator',platform:'contentrewards'});
+  assert.equal((await client.query("SELECT count(*)::int AS count FROM information_schema.columns WHERE table_schema=current_schema() AND table_name='cliprelay_reward_accounts' AND column_name='data'")).rows[0].count,0);
   await saveRecord('channels/'+channelId,{slug:channelId,name:'Channel',rewardAccountId:accountId,youtube:'channel-secret',campaigns:[{name:'Campaign',url:'https://contentrewards.com/c/campaigns/first'}]},undefined,client);
   const initialChannel=(await readRecord('channels/'+channelId,client)).value;
   const campaignId=initialChannel.campaigns[0].id;
@@ -50,14 +56,39 @@ test('PostgreSQL persists metadata, encrypts credentials and rejects stale write
   assert.equal((await listRecords('channels',client)).find(item=>item.slug===channelId).campaigns[0].id,campaignId);
   const job={id:jobId,channel:channelId,rewardAccountId:accountId,campaignId,campaignName:'Campaign',campaignUrls:['https://contentrewards.com/c/campaigns/first'],targets:{youtube:{session:'upload-secret'}}};
   const jobVersion=await saveRecord('jobs/'+jobId,job,undefined,client);
-  const stored=(await client.query('SELECT campaign_id,data FROM cliprelay_jobs WHERE id=$1',[jobId])).rows[0];
+  const stored=(await client.query('SELECT campaign_id,job_metadata,youtube_publish_state FROM cliprelay_jobs WHERE id=$1',[jobId])).rows[0];
   assert.equal(stored.campaign_id,campaignId);
-  assert.equal(stored.data.campaignUrls,undefined);
-  assert.equal(stored.data.channel,undefined);
-  assert.equal(stored.data.rewardAccountId,undefined);
-  assert.equal(stored.data.campaignId,undefined);
-  assert.ok(!JSON.stringify(stored.data).includes('upload-secret'));
+  assert.equal(stored.job_metadata.campaignUrls,undefined);
+  assert.equal(stored.job_metadata.channel,undefined);
+  assert.equal(stored.job_metadata.rewardAccountId,undefined);
+  assert.equal(stored.job_metadata.campaignId,undefined);
+  assert.equal(stored.job_metadata.targets,undefined);
+  assert.ok(!JSON.stringify(stored.youtube_publish_state).includes('upload-secret'));
   assert.deepEqual((await readRecord('jobs/'+jobId,client)).value,{...((({campaignUrls,...rest})=>rest)(job)),rewardPlatform:'contentrewards'});
+  const linkedId=randomUUID();
+  const linkedUploadId=await createUploadLog({...upload,requestId:linkedId,videoKey:channelId+'/Campaign/linked.mp4',thumbnailKey:channelId+'/Campaign/linked.jpg',channel:channelId,campaignName:'Campaign'},client);
+  const linkedJob={id:linkedId,channel:channelId,campaignId,campaignName:'Campaign',title:'Linked video',uploadId:linkedUploadId,
+    key:channelId+'/Campaign/linked.mp4',thumbnailKey:channelId+'/Campaign/linked.jpg',videoFileName:'linked.mp4',thumbnailFileName:'linked.jpg',
+    instagramDescription:'Instagram caption',youtubeDescription:'YouTube caption',targets:{youtube:{session:'secret-session'},instagram:{container:'container-1'}}};
+  const linkedVersion=await saveRecord('jobs/'+linkedId,linkedJob,undefined,client);
+  const linkedStored=(await client.query('SELECT upload_id,job_metadata,youtube_publish_state,instagram_publish_state FROM cliprelay_jobs WHERE id=$1',[linkedId])).rows[0];
+  assert.equal(linkedStored.upload_id,linkedUploadId);
+  for(const field of ['uploadId','key','thumbnailKey','videoFileName','thumbnailFileName','campaignName','instagramDescription','youtubeDescription','targets'])assert.equal(linkedStored.job_metadata[field],undefined);
+  assert.ok(!JSON.stringify(linkedStored.youtube_publish_state).includes('secret-session'));
+  assert.equal(linkedStored.instagram_publish_state.container,'container-1');
+  assert.deepEqual((await readRecord('jobs/'+linkedId,client)).value,{...linkedJob,rewardAccountId:accountId,rewardPlatform:'contentrewards'});
+  await saveRecord('jobs/'+linkedId,{...linkedJob,instagramDescription:'Updated caption'},linkedVersion,client);
+  assert.equal((await readUploadLog(linkedUploadId,client)).instagramDescription,'Updated caption');
+  await client.query(`UPDATE cliprelay_jobs SET job_metadata=job_metadata || $2::jsonb,youtube_publish_state=NULL WHERE id=$1`,[
+    linkedId,JSON.stringify({uploadId:linkedUploadId,key:linkedJob.key,youtubeDescription:'Migrated caption',targets:{youtube:{session:'legacy-encrypted-placeholder'}}})
+  ]);
+  await migrateJobStorage(client);
+  const normalized=(await client.query('SELECT job_metadata,youtube_publish_state FROM cliprelay_jobs WHERE id=$1',[linkedId])).rows[0];
+  assert.equal(normalized.job_metadata.uploadId,undefined);
+  assert.equal(normalized.job_metadata.key,undefined);
+  assert.equal(normalized.job_metadata.targets,undefined);
+  assert.equal(normalized.youtube_publish_state.session,'legacy-encrypted-placeholder');
+  assert.equal((await readUploadLog(linkedUploadId,client)).youtubeDescription,'Migrated caption');
   await saveRecord('channels/'+channelId,{...initialChannel,campaigns:[{id:campaignId,name:'Campaign',url:'https://contentrewards.com/c/campaigns/second'}]},(await readRecord('channels/'+channelId,client)).tag,client);
   const updatedChannel=(await readRecord('channels/'+channelId,client)).value;
   assert.equal(updatedChannel.campaigns[0].id,campaignId);
@@ -92,6 +123,24 @@ test('PostgreSQL persists metadata, encrypts credentials and rejects stale write
   assert.equal((await readRecord('channels/'+legacyChannel,client)).value.youtubeChannelId,legacyRows[1][1].channelId);
   assert.equal((await client.query("SELECT to_regclass('cliprelay_reward_bindings') AS table_name")).rows[0].table_name,null);
   assert.equal((await client.query('SELECT COUNT(*) AS count FROM cliprelay_records WHERE name = ANY($1)',[legacyRows.map(([name])=>name)])).rows[0].count,'0');
+  await client.query('ALTER TABLE cliprelay_reward_accounts ADD COLUMN data jsonb');
+  await client.query("UPDATE cliprelay_reward_accounts SET data=jsonb_build_object('id',id,'name',name)");
+  await client.query('ALTER TABLE cliprelay_reward_accounts DROP COLUMN name');
+  await client.query('ALTER TABLE cliprelay_reward_accounts ADD COLUMN name text');
+  await client.query("UPDATE cliprelay_reward_accounts SET name=data->>'name'");
+  const accountTag=(await readRecord('rewardAccounts/'+accountId,client)).tag;
+  await saveRecord('rewardAccounts/'+accountId,{id:accountId,name:'Renamed creator',platform:'contentrewards'},accountTag,client);
+  assert.equal((await client.query('SELECT data FROM cliprelay_reward_accounts WHERE id=$1',[accountId])).rows[0].data.name,'Renamed creator');
+  await migrateRewardAccountStorage(client);
+  assert.equal((await readRecord('rewardAccounts/'+accountId,client)).value.name,'Renamed creator');
+  assert.equal((await client.query("SELECT count(*)::int AS count FROM information_schema.columns WHERE table_schema=current_schema() AND table_name='cliprelay_reward_accounts' AND column_name='data'")).rows[0].count,0);
+  await client.query("ALTER TABLE cliprelay_jobs ADD COLUMN data jsonb NOT NULL DEFAULT '{}'::jsonb");
+  const currentJob=await readRecord('jobs/'+jobId,client);
+  await saveRecord('jobs/'+jobId,{...currentJob.value,title:'Dual write'},currentJob.tag,client);
+  assert.equal((await client.query('SELECT data FROM cliprelay_jobs WHERE id=$1',[jobId])).rows[0].data.title,'Dual write');
+  await migrateJobStorage(client);
+  assert.equal((await readRecord('jobs/'+jobId,client)).value.title,'Dual write');
+  assert.equal((await client.query("SELECT count(*)::int AS count FROM information_schema.columns WHERE table_schema=current_schema() AND table_name='cliprelay_jobs' AND column_name='data'")).rows[0].count,0);
   process.env.ENCRYPTION_KEY=randomBytes(32).toString('hex');
   await assert.rejects(readRecord(name,client));
  }finally{

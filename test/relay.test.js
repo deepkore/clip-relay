@@ -28,6 +28,7 @@ mock.module('../lib/storage.js',{namedExports:{
   objectInfo:async key=>objects.has(key)?objects.get(key):({bytes:3,contentType:key.endsWith('.jpg')?'image/jpeg':'video/mp4'}),
   listObjects:async prefix=>[...objects.entries()].filter(([k,v])=>v && (!prefix || k.startsWith(prefix))).map(([key,v])=>({key,lastModified:v.lastModified || new Date(),bytes:v.bytes || 0})),
   deleteObjects:async keys=>{const deleted=[];for(const key of keys){if(objects.has(key)){objects.delete(key);deleted.push(key);}}return {deleted,errors:[]};},
+  listSchedules:async()=>[],startScheduleRun:async()=>randomUUID(),finishScheduleRun:async()=>{},
   fail,ready:()=>true,uploadURL:async key=>'https://storage.example/'+key,downloadURL:async()=>'https://storage.example/video',
   read:async name=>{if(!records.has(name))throw fail(404,'missing');return structuredClone(records.get(name));},
   save:async(name,value,tag)=>{const prev=records.get(name);if(prev?.tag!==tag)throw fail(409,'conflict');const next=randomUUID();records.set(name,{tag:next,value:structuredClone(value)});return next;},
@@ -495,7 +496,7 @@ test('published targets dispatch links to the home webhook and allow retry after
  const url='https://www.youtube.com/watch?v=home-test';
  records.set('jobs/'+id,{tag:'dispatch-test',value:{id,channel:'owner-first',rewardAccountId:'owner-a',rewardPlatform:'contentrewards',created:new Date().toISOString(),campaignUrls:['https://contentrewards.com/c/campaigns/test'],targets:{youtube:{done:true,url}}}});
  process.env.HOME_WORKER_SECRET='h'.repeat(64);
- records.set('workers/owner-a',{tag:'dispatch-worker',value:{expires:Date.now()+90000,tunnelUrl:'https://home.trycloudflare.com'}});
+ records.set('workers/owner-a',{tag:'dispatch-worker',value:{expires:Date.now()+90000,lastSeen:new Date().toISOString(),tunnelUrl:'https://home.trycloudflare.com'}});
  let online=false,calls=0;
  t.mock.method(globalThis,'fetch',async(endpoint,options)=>{
    calls++;assert.equal(endpoint.href,'https://home.trycloudflare.com/home-worker/webhook');
@@ -706,6 +707,30 @@ test('cron publisher keeps matching campaign names separate across channels',asy
  assert.deepEqual(result.data.published.filter(item=>ids.includes(item.id)).map(item=>item.id).sort(),ids.sort());
 });
 
+test('cron publishes each connected platform for every channel even after one platform posted today',async t=>{
+ const admin=process.env.ADMIN_TOKEN;
+ const accountId='shared-'+randomUUID();
+ await call('reward-accounts',admin,{id:accountId,name:'Shared reward account'});
+ const ids=[];
+ for(const channel of ['all-platforms-a','all-platforms-b']){
+   await call('channels',admin,{slug:channel,name:channel,rewardAccountId:accountId,youtube:'connected',instagram:'token',instagramId:'123'});
+   const id=randomUUID();ids.push(id);
+   records.set('jobs/'+id,{tag:'initial',value:{id,channel,campaignName:'daily',created:new Date().toISOString(),bytes:100,instagramDescription:'Reel caption',youtubeDescription:'Short description',targets:{youtube:{videoId:'v123'},instagram:{mediaId:'reel'}}}});
+ }
+ t.mock.method(globalThis,'fetch',async url=>{
+   if(String(url).includes('graph.facebook.com') && String(url).includes('fields=permalink'))return Response.json({permalink:'https://www.instagram.com/reel/abc/'});
+   throw Error(String(url));
+ });
+ const first=await call('cron/publish',admin);
+ assert.equal(first.code,200);
+ for(const id of ids)assert.deepEqual(first.data.published.filter(p=>p.id===id).map(p=>p.platform).sort(),['instagram','youtube']);
+ const nextId=randomUUID();
+ records.set('jobs/'+nextId,{tag:'initial',value:{id:nextId,channel:'all-platforms-a',campaignName:'different',created:new Date().toISOString(),bytes:100,targets:{youtube:{done:true,url:'https://www.youtube.com/shorts/old',publishedAt:new Date().toISOString()},instagram:{mediaId:'reel'}}}});
+ const second=await call('cron/publish',admin);
+ assert.ok(second.data.published.some(p=>p.id===nextId && p.platform==='instagram'));
+ assert.ok(!second.data.published.some(p=>p.id===nextId && p.platform==='youtube'));
+});
+
 test('POST /api/v1/videos requires seven fields without internal metadata',async()=>{
  const admin=process.env.ADMIN_TOKEN;
  const channel='req-fields-test';
@@ -731,6 +756,17 @@ test('POST /api/v1/videos requires seven fields without internal metadata',async
  }
  const ok=await call('videos',channelKey,valid,randomUUID());
  assert.equal(ok.code,200);
+});
+
+test('a new video targets every connected platform even if the request names one',async()=>{
+ const admin=process.env.ADMIN_TOKEN,channel='auto-target-both';
+ await call('channels',admin,{slug:channel,name:'Both platforms',youtube:'refresh',instagram:'token',instagramId:'123'});
+ const key=(await call('channels/'+channel+'/key',admin,{})).data.key;
+ const id=randomUUID();
+ const result=await call('videos',key,{channel,title:'Both',campaignName:'daily',videoFileName:'both.mp4',thumbnailFileName:'both.jpg',youtubeDescription:'Short',instagramDescription:'Reel',platforms:['youtube']},id);
+ assert.equal(result.code,200);
+ assert.deepEqual(result.data.platforms,['youtube','instagram']);
+ assert.deepEqual(Object.keys(records.get('jobs/'+id).value.targets),['youtube','instagram']);
 });
 
 test('cron cleanup deletes published and orphaned R2 objects uploaded before one month ago',async t=>{

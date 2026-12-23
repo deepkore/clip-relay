@@ -1,4 +1,4 @@
-import { databasePool, schema, migrateEntityRecords } from '../lib/database.js';
+import { databasePool, schema, migrateEntityRecords, migrateJobStorage, migrateRewardAccountStorage } from '../lib/database.js';
 
 let pool,client;
 try{
@@ -6,7 +6,11 @@ try{
   client=await pool.connect();
   await client.query('BEGIN');
   await client.query(schema);
-  await migrateEntityRecords(client);
+  if(!process.argv.includes('--schema-only')){
+    await migrateRewardAccountStorage(client);
+    await migrateEntityRecords(client);
+    await migrateJobStorage(client);
+  }
   await client.query('COMMIT');
   console.log('PostgreSQL schema is ready.');
 }catch(error){
