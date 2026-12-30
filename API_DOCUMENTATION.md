@@ -49,7 +49,8 @@ Content-Type: application/json
 | `youtubeDescription` | string | **Yes** | 5,000 chars | Description posted to YouTube. |
 | `instagramDescription` | string | **Yes** | 2,200 chars | Description posted as the Instagram Reel caption. |
 | `platforms` | string[] | No | 2 items | Optional array of target platforms: `["youtube"]`, `["instagram"]`, or `["youtube", "instagram"]`. Defaults to all connected platforms on the channel. |
-| `campaignUrl` | string | No | 4,096 chars | Content Rewards campaign URL. Optional if `campaignName` is provided (resolved automatically). |
+
+The campaign URL is resolved from the channel's configured `campaignName`. Do not send `campaignUrl` or `campaignUrls` when creating a video.
 
 #### Example Request Body (All Required Fields)
 ```json

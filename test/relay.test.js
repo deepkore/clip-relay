@@ -79,6 +79,10 @@ test('channel isolation, idempotent uploads, Reel processing and campaign retry'
  const admin=process.env.ADMIN_TOKEN;
  const channel={slug:'podpulse',name:'PodPulse',instagram:'test',instagramId:'123',campaign:'camp-1',webhook:'https://rewards.example/submit'};
  assert.equal((await call('channels',admin,channel)).code,200);
+ assert.equal((await call('channels/podpulse',admin,{name:'PodPulse'})).code,200);
+ const duplicateInstagram=await call('channels',admin,{slug:'manual-duplicate',name:'Duplicate',instagram:'token',instagramId:'123'});
+ assert.equal(duplicateInstagram.code,409);
+ assert.match(duplicateInstagram.data.error,/already connected to channel podpulse/);
  const key=(await call('channels/podpulse/key',admin,{})).data.key;
  assert.equal((await call('overview',key)).code,403);
  const id=randomUUID();
@@ -86,6 +90,9 @@ test('channel isolation, idempotent uploads, Reel processing and campaign retry'
  assert.equal((await call('videos',key,{...payload,channel:'other'},id)).code,403);
  const job=await call('videos',key,payload,id);
  assert.equal(job.data.objectKey,'podpulse/camp-1/clip.mp4');
+ const unconfigured=await call('videos',key,{...payload,campaignName:'other'},randomUUID());
+ assert.equal(unconfigured.code,400);
+ assert.equal(unconfigured.data.error,'No named campaigns are configured on this channel.');
  assert.equal((await call('videos',key,payload,id)).data.id,id);
  assert.equal((await call('videos',key,{...payload,title:'Different'},id)).code,409);
  let published=0,deliveries=0;
@@ -170,13 +177,16 @@ test('new videos select one campaign while legacy multi-campaign jobs retain the
  const payload={channel,title:'Selected clip',caption:'Caption',hookText:'Hook',description:'Desc',instagramDescription:'Insta',youtubeDescription:'YT',videoFileName:'clip.mp4',thumbnailFileName:'cover.jpg'};
  assert.equal((await call('videos',admin,payload,id)).code,400);
  const selected=urls.slice(0,2);
- assert.equal((await call('videos',admin,{...payload,campaignUrls:selected},id)).code,400);
- const upload={...payload,campaignName:'music',campaignUrl:urls[0]};
- assert.equal((await call('videos',admin,{...upload,campaignUrls:[urls[0]]},id)).code,400);
+ const upload={...payload,campaignName:'music'};
+ for(const urlField of [{campaignUrl:urls[0]},{campaignUrls:[urls[0]]}]){
+   const rejected=await call('videos',admin,{...upload,...urlField},id);
+   assert.equal(rejected.code,400);
+   assert.match(rejected.data.error,/not accepted for video creation/);
+ }
  assert.equal((await call('videos',admin,upload,id)).code,200);
  await call('channels/'+channel,admin,{campaignUrls:[urls[2]]});
  assert.equal((await call('videos',admin,upload,id)).code,200);
- assert.equal((await call('videos',admin,{...upload,campaignUrl:urls[2]},id)).code,409);
+ assert.equal((await call('videos',admin,{...upload,campaignUrl:urls[2]},id)).code,400);
  assert.equal((await call('videos/'+id,admin)).data.campaignUrl,urls[0]);
  // Existing multi-campaign records remain readable and resumable.
  records.get('jobs/'+id).value.campaignUrls=selected;
@@ -234,8 +244,16 @@ test('YouTube OAuth binds browser and channel, consumes state and hides credenti
  const overview=await call('overview',admin);
  assert.equal(overview.data.channels.find(c=>c.slug==='oauth-channel').youtubeTitle,'My YouTube');
  assert.ok(!JSON.stringify(overview.data).includes('private-refresh'));
+ await call('channels',admin,{slug:'youtube-duplicate',name:'YouTube duplicate'});
+ const duplicateStart=response();
+ const duplicateUrl=await startYouTube('youtube-duplicate',duplicateStart);
+ const duplicateState=new URL(duplicateUrl.url).searchParams.get('state');
+ const duplicateResult=response();
+ await finishYouTube({headers:{cookie:duplicateStart.headers['Set-Cookie'].split(';')[0]}},duplicateResult,new URL(process.env.APP_URL+'/api/v1/oauth/youtube/callback?state='+duplicateState+'&code=code'));
+ assert.match(decodeURIComponent(duplicateResult.headers.Location),/already connected to channel oauth-channel/);
+ assert.equal(records.get('channels/youtube-duplicate').value.youtubeChannelId,undefined);
  await finishYouTube(browser,response(),callback);
- assert.equal(exchanges,1);
+ assert.equal(exchanges,2);
  const again=response();
  const next=await startYouTube('oauth-channel',again);
  const nextState=new URL(next.url).searchParams.get('state');
@@ -243,7 +261,7 @@ test('YouTube OAuth binds browser and channel, consumes state and hides credenti
  const expired=response();
  await finishYouTube({headers:{cookie:again.headers['Set-Cookie'].split(';')[0]}},expired,new URL(process.env.APP_URL+'/api/v1/oauth/youtube/callback?state='+nextState+'&code=code'));
  assert.match(expired.headers.Location,/error=/);
- assert.equal(exchanges,1);
+ assert.equal(exchanges,2);
 });
 
 test('Instagram Unified Login exchanges the code and stores the assigned account',async t=>{
@@ -314,7 +332,16 @@ test('Instagram Unified Login exchanges the code and stores the assigned account
  assert.equal(channel.instagramTitle,'@my_ig_creator');
   assert.equal(channel.instagramClientBusinessId,'business123');
   assert.equal(channel.instagramConfigId,auth.searchParams.get('config_id'));
-  assert.deepEqual(calls,['/v27.0/oauth/access_token','/v27.0/me','/v27.0/me/assigned_instagram_accounts']);
+  const graphVersion=process.env.META_GRAPH_VERSION || 'v27.0';
+  assert.deepEqual(calls,[`/${graphVersion}/oauth/access_token`,`/${graphVersion}/me`,`/${graphVersion}/me/assigned_instagram_accounts`]);
+  await call('channels',process.env.ADMIN_TOKEN,{slug:'instagram-duplicate',name:'Instagram duplicate'});
+  const duplicateStart=response();
+  const duplicateUrl=await startInstagram('instagram-duplicate',duplicateStart);
+  const duplicateState=new URL(duplicateUrl.url).searchParams.get('state');
+  const duplicateResult=response();
+  await finishInstagram({headers:{cookie:duplicateStart.headers['Set-Cookie'].split(';')[0]}},duplicateResult,new URL(process.env.APP_URL+'/api/v1/oauth/instagram/callback?state='+duplicateState+'&code=meta_auth_code'));
+  assert.match(decodeURIComponent(duplicateResult.headers.Location),/already connected to channel oauth-channel/);
+  assert.equal(records.get('channels/instagram-duplicate').value.instagramId,undefined);
 });
 
 test('Instagram OAuth logs the failing Meta step without credentials',async t=>{
@@ -347,7 +374,7 @@ test('Instagram OAuth logs the failing Meta step without credentials',async t=>{
 test('an existing uploaded video can gain and publish an Instagram target',async t=>{
   const admin=process.env.ADMIN_TOKEN;
   const channel='instagram-backfill';
-  await call('channels',admin,{slug:channel,name:'Instagram backfill',youtube:'youtube-token',instagram:'instagram-token',instagramId:'123'});
+  await call('channels',admin,{slug:channel,name:'Instagram backfill',youtube:'youtube-token',instagram:'instagram-token',instagramId:'124'});
   const id=randomUUID();
   const videoKey=channel+'/campaign/clip.mp4';
   records.set('jobs/'+id,{tag:'original',value:{id,channel,title:'Existing clip',key:videoKey,bytes:3,created:new Date().toISOString(),targets:{youtube:{done:true,url:'https://youtube.com/shorts/existing'}}}});
@@ -374,13 +401,13 @@ test('an existing uploaded video can gain and publish an Instagram target',async
 
   t.mock.method(globalThis,'fetch',async(address,options)=>{
     const path=new URL(address).pathname;
-    if(path.endsWith('/123/media')){
+    if(path.endsWith('/124/media')){
       assert.equal(options.body.get('video_url'),'https://storage.example/video');
       assert.equal(options.body.get('caption'),'A Reel caption');
       return Response.json({id:'container123'});
     }
     if(path.endsWith('/container123'))return Response.json({status_code:'FINISHED'});
-    if(path.endsWith('/123/media_publish'))return Response.json({id:'media123'});
+    if(path.endsWith('/124/media_publish'))return Response.json({id:'media123'});
     if(path.endsWith('/media123'))return Response.json({permalink:'https://www.instagram.com/reel/example/'});
     throw Error('Unexpected Instagram request: '+path);
   });
@@ -439,7 +466,7 @@ test('dashboard cookie survives refresh and OAuth return, and logout revokes it'
  await call('channels',admin,{slug:'owner-copy',name:'Copy'});
  records.get('channels/owner-copy').value.youtubeChannelId='UCshared';
  assert.equal((await call('channels/owner-copy',admin,{rewardAccountId:'owner-b'})).code,409);
- assert.equal((await call('channels/owner-copy',admin,{rewardAccountId:'owner-a'})).code,200);
+ assert.equal((await call('channels/owner-copy',admin,{rewardAccountId:'owner-a'})).code,409);
  const {bindYouTube}=await import('../lib/reward-accounts.js');
  await assert.rejects(bindYouTube('UCshared','owner-b'),{status:409});
  const id=randomUUID();
@@ -447,6 +474,25 @@ test('dashboard cookie survives refresh and OAuth return, and logout revokes it'
  assert.equal((await call('videos/'+id+'/submission/youtube',admin,{step:'claim',rewardAccountId:'owner-b'})).code,409);
  assert.equal((await call('videos/'+id+'/submission/youtube',admin,{step:'claim',rewardAccountId:'owner-a'})).code,200);
  });
+
+test('a channel accepts one reward account per kind',async()=>{
+ const admin=process.env.ADMIN_TOKEN;
+ for(const [id,platform] of [['kind-cr-a','contentrewards'],['kind-cr-b','contentrewards'],['kind-vyro-a','vyro'],['kind-vyro-b','vyro']]){
+   assert.equal((await call('reward-accounts',admin,{id,name:id,platform})).code,200);
+ }
+ const created=await call('channels',admin,{slug:'mixed-rewards',name:'Mixed rewards',rewardAccountId:'kind-cr-a',rewardAccountIds:{vyro:'kind-vyro-a'}});
+ assert.equal(created.code,200);
+ assert.deepEqual(created.data.rewardAccountIds,{contentrewards:'kind-cr-a',vyro:'kind-vyro-a'});
+ assert.equal((await call('channels/mixed-rewards',admin,{rewardAccountId:'kind-cr-b'})).code,409);
+ assert.equal((await call('channels/mixed-rewards',admin,{rewardAccountIds:{contentrewards:'kind-cr-b'}})).code,409);
+ assert.equal((await call('channels/mixed-rewards',admin,{rewardAccountIds:{vyro:'kind-vyro-b'}})).code,409);
+ assert.equal((await call('channels/mixed-rewards',admin,{rewardAccountIds:{vyro:'kind-cr-a'}})).code,409);
+ assert.equal((await call('channels',admin,{slug:'wrong-kind',name:'Wrong kind',rewardAccountIds:{vyro:'kind-cr-a'}})).code,400);
+ assert.equal((await call('reward-accounts/kind-vyro-a',admin,{name:'Renamed',platform:'contentrewards'})).code,409);
+ const legacy=await call('channels',admin,{slug:'legacy-plus-vyro',name:'Legacy',rewardAccountId:'kind-cr-a'});
+ assert.equal(legacy.code,200);
+ assert.equal((await call('channels/legacy-plus-vyro',admin,{rewardAccountIds:{vyro:'kind-vyro-b'}})).code,200);
+});
 
 test('signed workers are account-scoped and lease protected',async()=>{
  const admin=process.env.ADMIN_TOKEN;
@@ -524,7 +570,7 @@ test('published targets dispatch links to the home webhook and allow retry after
 
 test('video and thumbnail uploads retain a database log and verify both R2 objects',async()=>{
  const admin=process.env.ADMIN_TOKEN;
- await call('channels',admin,{slug:'upload-test',name:'Upload Test',instagram:'token',instagramId:'123',rewardAccountId:'test-account',campaigns:[{name:'Summer Campaign',url:'https://contentrewards.com/c/campaigns/summer'}]});
+ await call('channels',admin,{slug:'upload-test',name:'Upload Test',instagram:'token',instagramId:'125',rewardAccountId:'test-account',campaigns:[{name:'Summer Campaign',url:'https://contentrewards.com/c/campaigns/summer'}]});
  const key=(await call('channels/upload-test/key',admin,{})).data.key;
  const id=randomUUID(),payload={channel:'upload-test',title:'Clip',caption:'Caption text',hookText:'Watch this moment',description:'A description of the clip.',instagramDescription:'Instagram caption',youtubeDescription:'YouTube description',campaignName:'Summer Campaign',videoFileName:'clip.mp4',thumbnailFileName:'cover.jpg',platforms:['instagram']};
  const created=await call('videos',key,payload,id);
@@ -599,15 +645,19 @@ test('unpublished jobs follow channel campaign URL edits while published history
  records.set('rewardAccounts/'+accountId,{tag:'account',value:{id:accountId,name:'Named campaign account',platform:'contentrewards'}});
  const first={name:'Summer Launch',url:'https://contentrewards.com/c/campaigns/summer'};
  const second={name:'Winter Launch',url:'https://contentrewards.com/c/campaigns/winter'};
- const created=await call('channels',admin,{slug:channel,name:'Named',instagram:'token',instagramId:'123',rewardAccountId:accountId,campaigns:[first,second]});
+ const created=await call('channels',admin,{slug:channel,name:'Named',instagram:'token',instagramId:'126',rewardAccountId:accountId,campaigns:[first,second]});
  assert.equal(created.code,200);assert.deepEqual(created.data.campaigns,[first,second]);
  const payload={channel,title:'Named clip',campaignName:'summer launch',caption:'Caption',hookText:'Hook',description:'Desc',instagramDescription:'Insta',youtubeDescription:'YT',videoFileName:'clip.mp4',thumbnailFileName:'cover.jpg'};
  const id=randomUUID(),job=await call('videos',admin,payload,id);
  assert.equal(job.code,200);assert.equal(job.data.campaignUrl,first.url);
  assert.equal(job.data.campaignName,first.name);
  assert.equal(job.data.objectKey,channel+'/Summer Launch/clip.mp4');
- assert.equal((await call('videos',admin,{...payload,campaignName:'Unknown'},randomUUID())).code,400);
- assert.equal((await call('videos',admin,{...payload,campaignUrl:second.url},randomUUID())).code,400);
+ const unknownName=await call('videos',admin,{...payload,campaignName:'Unknown'},randomUUID());
+ assert.equal(unknownName.code,400);
+ assert.equal(unknownName.data.error,'campaignName is not configured on this channel.');
+ const differentLink=await call('videos',admin,{...payload,campaignUrl:second.url},randomUUID());
+ assert.equal(differentLink.code,400);
+ assert.match(differentLink.data.error,/not accepted for video creation/);
  assert.equal((await call('videos',admin,{...payload,campaignName:'Winter Launch'},id)).code,409);
  assert.equal((await call('channels/'+channel,admin,{campaigns:[first,{...second,name:'SUMMER LAUNCH'}]})).code,400);
  assert.equal((await call('channels/'+channel,admin,{campaigns:[first,{...second,url:first.url}]})).code,400);
@@ -680,7 +730,7 @@ test('cron publishes targets even when legacy manual markers are present',async(
 test('manual and cron publishing wait while a Content Rewards campaign is out of budget',async t=>{
  const admin=process.env.ADMIN_TOKEN,channel='budget-gate',id=randomUUID();
  const campaignUrl='https://contentrewards.com/c/campaigns/paused-test';
- await call('channels',admin,{slug:channel,name:'Budget gate',instagram:'token',instagramId:'123',campaigns:[{name:'Budget campaign',url:campaignUrl}]});
+ await call('channels',admin,{slug:channel,name:'Budget gate',instagram:'token',instagramId:'127',campaigns:[{name:'Budget campaign',url:campaignUrl}]});
  records.set('jobs/'+id,{tag:'initial',value:{id,channel,campaignName:'Budget campaign',campaignUrls:['https://contentrewards.com/c/campaigns/old-test'],created:new Date().toISOString(),bytes:3,targets:{instagram:{}}}});
  let checks=0;
  t.mock.method(globalThis,'fetch',async address=>{
@@ -719,7 +769,7 @@ test('cron publishes each connected platform for every channel even after one pl
  await call('reward-accounts',admin,{id:accountId,name:'Shared reward account'});
  const ids=[];
  for(const channel of ['all-platforms-a','all-platforms-b']){
-   await call('channels',admin,{slug:channel,name:channel,rewardAccountId:accountId,youtube:'connected',instagram:'token',instagramId:'123'});
+   await call('channels',admin,{slug:channel,name:channel,rewardAccountId:accountId,youtube:'connected',instagram:'token',instagramId:channel==='all-platforms-a'?'128':'129'});
    const id=randomUUID();ids.push(id);
    records.set('jobs/'+id,{tag:'initial',value:{id,channel,campaignName:'daily',created:new Date().toISOString(),bytes:100,instagramDescription:'Reel caption',youtubeDescription:'Short description',targets:{youtube:{videoId:'v123'},instagram:{mediaId:'reel'}}}});
  }
@@ -740,7 +790,7 @@ test('cron publishes each connected platform for every channel even after one pl
 test('POST /api/v1/videos requires seven fields without internal metadata',async()=>{
  const admin=process.env.ADMIN_TOKEN;
  const channel='req-fields-test';
- await call('channels',admin,{slug:channel,name:'Req Test',rewardAccountId:'test-account',instagram:'token',instagramId:'123',campaigns:[{name:'Main Camp',url:'https://contentrewards.com/c/campaigns/main'}]});
+ await call('channels',admin,{slug:channel,name:'Req Test',rewardAccountId:'test-account',instagram:'token',instagramId:'130',campaigns:[{name:'Main Camp',url:'https://contentrewards.com/c/campaigns/main'}]});
  const valid={
    channel,
    title:'Valid Title',
@@ -766,7 +816,7 @@ test('POST /api/v1/videos requires seven fields without internal metadata',async
 
 test('a new video targets every connected platform even if the request names one',async()=>{
  const admin=process.env.ADMIN_TOKEN,channel='auto-target-both';
- await call('channels',admin,{slug:channel,name:'Both platforms',youtube:'refresh',instagram:'token',instagramId:'123'});
+ await call('channels',admin,{slug:channel,name:'Both platforms',youtube:'refresh',instagram:'token',instagramId:'131'});
  const key=(await call('channels/'+channel+'/key',admin,{})).data.key;
  const id=randomUUID();
  const result=await call('videos',key,{channel,title:'Both',campaignName:'daily',videoFileName:'both.mp4',thumbnailFileName:'both.jpg',youtubeDescription:'Short',instagramDescription:'Reel',platforms:['youtube']},id);
@@ -778,7 +828,7 @@ test('a new video targets every connected platform even if the request names one
 test('cron cleanup deletes published and orphaned R2 objects uploaded before one month ago',async t=>{
  const admin=process.env.ADMIN_TOKEN;
  const channel='cleanup-test';
- await call('channels',admin,{slug:channel,name:'Cleanup Test',youtube:'connected',instagram:'token',instagramId:'123'});
+ await call('channels',admin,{slug:channel,name:'Cleanup Test',youtube:'connected',instagram:'token',instagramId:'132'});
  const channelKey=(await call('channels/'+channel+'/key',admin,{})).data.key;
  const now=Date.parse('2026-12-31T08:00:00Z');
  t.mock.method(Date,'now',()=>now);
