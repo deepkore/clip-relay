@@ -466,6 +466,7 @@ test('signed workers are account-scoped and lease protected',async()=>{
  assert.equal((await call('worker/heartbeat',key,{instance,tunnelUrl:'http://127.0.0.1'})).code,400);
  assert.equal(records.get('workers/owner-a').value.tunnelUrl,'https://owner-a.trycloudflare.com');
  assert.equal((await call('worker/heartbeat',key,{instance:randomUUID()})).code,409);
+ assert.equal((await call('worker/check',key,{instance:randomUUID()})).code,200,'Connectivity checks do not claim the worker lease');
  assert.equal((await call('overview',key)).code,403);
  assert.equal((await call('videos',key,{channel:'owner-first'})).code,403);
  const overview=(await call('overview',admin)).data;
@@ -499,9 +500,14 @@ test('published targets dispatch links to the home webhook and allow retry after
  records.set('workers/owner-a',{tag:'dispatch-worker',value:{expires:Date.now()+90000,lastSeen:new Date().toISOString(),tunnelUrl:'https://home.trycloudflare.com'}});
  let online=false,calls=0;
  t.mock.method(globalThis,'fetch',async(endpoint,options)=>{
+   if(endpoint.href==='https://home.trycloudflare.com/home-worker/ready'){
+     if(!online)throw Error('offline');
+     const timestamp=options.headers['X-ClipRelay-Timestamp'];
+     const {nonce}=JSON.parse(options.body);
+     return {ok:true,json:async()=>({signature:webhookSignature(process.env.HOME_WORKER_SECRET,timestamp,'ready:'+nonce)})};
+   }
    calls++;assert.equal(endpoint.href,'https://home.trycloudflare.com/home-worker/webhook');
    assert.equal(JSON.parse(options.body).url,url);
-   if(!online)throw Error('offline');
    return {ok:true,json:async()=>({accepted:true,jobId:id})};
  });
  try{
@@ -511,7 +517,7 @@ test('published targets dispatch links to the home webhook and allow retry after
   const retry=await call('videos/'+id+'/dispatch/youtube',admin,{});
   assert.equal(retry.data.targets.youtube.homeDelivery.accepted,true);
   assert.equal((await call('videos/'+id+'/publish/youtube',admin,{})).code,409);
-  assert.equal(calls,2,'Acknowledged delivery is not sent again by a publish retry');
+  assert.equal(calls,1,'Acknowledged delivery is not sent again by a publish retry');
  }finally{records.delete('workers/owner-a');delete process.env.HOME_WORKER_SECRET;}
 });
 
