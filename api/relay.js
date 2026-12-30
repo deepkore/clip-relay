@@ -1,11 +1,12 @@
 import {randomUUID} from 'node:crypto';
-import {ready,fail,read,list,readUploadLog} from '../lib/storage.js';
+import {ready,fail,read,list,readUploadLog,listSchedules,startScheduleRun,finishScheduleRun} from '../lib/storage.js';
 import {verifyWebhook,workerPayload} from '../lib/worker-protocol.js';
 import {workerRequest,publicWorkerAccount} from '../lib/home-worker.js';
 import {rewardAccount} from '../lib/reward-accounts.js';
 import {sessionFor,login,logout,checkBrowserRequest} from '../lib/auth.js';
 import {finishYouTube} from '../lib/youtube-oauth.js';
 import {finishInstagram} from '../lib/instagram-oauth.js';
+import {resolveJobCampaign} from '../lib/campaigns.js';
 import {hash,same,uuid,publicChannel,publicJob} from '../lib/relay/shared.js';
 import {cronRoute} from '../lib/relay/cron.js';
 import {rewardAccountRoute,channelRoute} from '../lib/relay/admin.js';
@@ -85,13 +86,27 @@ async function run(req,res){
   }
   if(group==='overview' && method==='GET') {
     restricted();
-    const [channels,jobs,rewardAccounts]=await Promise.all([list('channels'),list('jobs'),list('rewardAccounts')]);
+    const [channels,jobs,rewardAccounts,schedules]=await Promise.all([list('channels'),list('jobs'),list('rewardAccounts'),listSchedules()]);
     const accounts=await Promise.all(rewardAccounts.map(publicWorkerAccount));
-    return {rewardAccounts:accounts,channels:channels.map(publicChannel),jobs:jobs.sort((a,b)=>b.created.localeCompare(a.created)).map(publicJob)};
+    const bySlug=new Map(channels.map(channel=>[channel.slug,channel]));
+    for(const job of jobs)resolveJobCampaign(job,bySlug.get(job.channel));
+    return {rewardAccounts:accounts,channels:channels.map(publicChannel),jobs:jobs.sort((a,b)=>b.created.localeCompare(a.created)).map(publicJob),schedules};
   }
   if(group==='cron'){
     restricted();
-    return cronRoute({id,method,url,body});
+    const schedule=isVercelCron?req.headers['ce-vssschedulename']:null;
+    if(!schedule)return cronRoute({id,method,url,body});
+    if(!['publish-weekdays','publish-weekends','cleanup-r2-monthly'].includes(schedule) || (schedule==='cleanup-r2-monthly'?id!=='cleanup':id!=='publish'))throw fail(400,'Unknown schedule.');
+    const runId=await startScheduleRun(schedule,req.headers['ce-id']);
+    if(!runId)return {ok:true,duplicate:true};
+    try{
+      const result=await cronRoute({id,method,url,body});
+      await finishScheduleRun(runId,'completed',result);
+      return result;
+    }catch(error){
+      await finishScheduleRun(runId,'failed',{error:error.message});
+      throw error;
+    }
   }
   if(group==='reward-accounts' && method==='POST'){
     restricted();

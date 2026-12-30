@@ -41,7 +41,7 @@ Run commands from the project root using Node.js 22.13 or later on the 22.x line
    npm run db:setup
    ```
 
-   Database setup connects to the database in `.env` and creates missing tables and indexes.
+   Database setup connects to the database in `.env`, creates missing tables and indexes, and migrates existing channel, reward account, and job records into their dedicated tables in one transaction.
 
 4. Start the dashboard:
 
@@ -69,7 +69,7 @@ Run commands from the project root using Node.js 22.13 or later on the 22.x line
    npm --prefix home-worker run test:browser
    ```
 
-   The browser check uses an intercepted test form; it does not submit to a real campaign. The PostgreSQL integration test is skipped unless `TEST_DATABASE_URL` is set to a test database in the process environment. `npm test` does not automatically load `.env`.
+   The browser check uses an intercepted test form; it does not submit to a real campaign. The PostgreSQL integration test is skipped unless `TEST_DATABASE_URL` is set to a test database in the process environment. `npm test` does not automatically load `.env.local`.
 
 ## npm script reference
 
@@ -78,11 +78,13 @@ These are all scripts currently defined in `package.json`:
 | Command | Purpose | When to use |
 |---|---|---|
 | `npm run dev` | Start the local dashboard and API; loads `.env` if present. | Local development; keep its terminal running. |
-| `npm run db:setup` | Create the PostgreSQL records table and index if missing; requires `.env`. | Before first live use of a database. |
+| `npm run db:setup` | Create PostgreSQL tables and migrate legacy reward accounts, channels, campaigns, and jobs; requires `.env`. | Before using this version against an existing database. |
+| `npm run db:check` | Count legacy records and missing references without changing data. | Before a database migration. |
 | `npm --prefix home-worker run login -- <reward-account-id>` | Open the account's persistent browser profile for interactive sign-in. | Once per reward account, or when its login expires. |
 | `npm --prefix home-worker start` | Start the worker and its Cloudflare Quick Tunnel. | Manual operation after installing cloudflared. |
 | `npm --prefix home-worker run check` | Verify signed worker-to-server connectivity without submitting clips. | Worker setup; stop the running worker first. |
-| `npm --prefix home-worker run install:startup` | Install and start the Windows sign-in task for the worker and cloudflared. | Automatic operation after manual setup succeeds. |
+| `npm --prefix home-worker run install` | Install/update the Windows sign-in task, stop any old worker, and start the latest code and cloudflared. | Automatic operation and restarting after `.env` or code changes. |
+| `npm --prefix home-worker run stop` | Stop the Windows sign-in task and any worker/`cloudflared` child processes. | Stopping the background worker cleanly. |
 | `npm test` | Run automated tests with simulated publishing providers and optional test-database coverage. | Verification after code changes. |
 
 The standalone worker handles browser submission automatically after publication. New Instagram account setup remains deferred.
@@ -93,7 +95,9 @@ The standalone worker handles browser submission automatically after publication
 
 The browser worker is now a separate application in [home-worker](home-worker/README.md). It has its own package, environment file, startup task and tests, and can be copied to another PC without the server code. See that README for Cloudflare Quick Tunnel setup and migration.
 
-The worker starts a Cloudflare Quick Tunnel to its local webhook port (4317). It reports its temporary HTTPS `*.trycloudflare.com` origin in signed heartbeats every 30 seconds and attempts an immediate update when it changes. The server stores the URL with the account's 90-second lease and routes each job to its reward account's active worker. Tunnel exits trigger a restart after five seconds. The HMAC webhook, local queue and campaign claim/confirm flow remain unchanged.
+The worker starts a Cloudflare Quick Tunnel to its local webhook port (4317). It registers the tunnel URL when it appears or changes and clears it when the tunnel closes; failed updates are retried. The server uses the registered URL for scheduled and manual delivery. The worker sends 30-second heartbeats only while processing a queued submission. If the worker is unreachable, delivery reports an error. Tunnel exits trigger a restart after five seconds. The HMAC webhook, local queue and campaign claim/confirm flow remain unchanged.
+
+Before starting a new social post for a Content Rewards campaign, manual publishing and cron check the campaign's public status and remaining budget. A paused, exhausted, or unverifiable campaign blocks the publish. Cron leaves that video eligible for a later run when the campaign resumes. The check cannot guarantee the campaign will remain open through the later submission step.
 
 ### Cloudflare Quick Tunnel quick start
 
@@ -122,7 +126,7 @@ Replace `creator-a` with your dashboard reward account ID. No Cloudflare account
 
 The worker advertises future URL changes automatically without further Vercel configuration. The server sends webhooks only through validated Quick Tunnel origins with active account leases.
 
-Preserve existing `.env`, queue and browser profiles during migration. Remove obsolete `NGROK_URL`/`NGROK_BIN` from the worker settings; your other apps' ngrok domains and configuration are untouched. Wait for the worker to log its active URL and send a heartbeat, then use **Send to home PC** in Activity to test a real submission. `npm run check` verifies outgoing API access only.
+Preserve existing `.env`, queue and browser profiles during migration. Remove obsolete `NGROK_URL`/`NGROK_BIN` from the worker settings; your other apps' ngrok domains and configuration are untouched. Wait for the worker to log its active URL and register it with the server, then use **Send to home PC** in Activity to test a real submission. `npm run check` verifies outgoing API access only.
 
 Quick Tunnels have no uptime guarantee and a 200 in-flight request limit; automatic recovery cannot guarantee delivery during an outage. See the [worker setup guide](home-worker/README.md#cloudflare-quick-tunnel-delivery) and [Cloudflare documentation](https://developers.cloudflare.com/tunnel/get-started/quick-tunnels/).
 
@@ -140,22 +144,21 @@ Run `npm --prefix home-worker run check` with the worker stopped, then `npm --pr
 
 The `ClipRelay Home Worker` scheduled task starts the worker and cloudflared **when its Windows user signs in**, not at power-on before sign-in. Keep the PC signed in, awake and connected to the network. The launcher runs in the background; submission browser windows remain visible. Logs are stored in `%LOCALAPPDATA%\ClipRelay\logs`.
 
-For first-time installation, stop any manually running worker, then run `npm --prefix home-worker run install:startup` from the project root. This installs the sign-in task and starts it immediately. For an existing task, use PowerShell:
+For first-time installation or restarting after code/`.env` changes, run `npm --prefix home-worker run install` from the project root. This stops any existing worker tree, registers (or updates) the sign-in task, and starts it immediately. To stop it cleanly, run `npm --prefix home-worker run stop`. For other task controls, use PowerShell:
 
 ```powershell
 # Enable future automatic startup (does not start another worker now).
 Enable-ScheduledTask -TaskName 'ClipRelay Home Worker'
 
-# Inspect the task and default worker port before starting.
+# Inspect the task and default worker port.
 Get-ScheduledTask -TaskName 'ClipRelay Home Worker'
 Get-NetTCPConnection -State Listen -LocalPort 4317 -ErrorAction SilentlyContinue
 
-# Start now only if no worker is already running.
-Start-ScheduledTask -TaskName 'ClipRelay Home Worker'
+# Stop the background worker and all child processes.
+npm --prefix home-worker run stop
 
-# Turn off future startup and stop the task-managed worker/queue processing.
+# Turn off future startup (does not stop a running worker on its own).
 Disable-ScheduledTask -TaskName 'ClipRelay Home Worker'
-Stop-ScheduledTask -TaskName 'ClipRelay Home Worker'
 ```
 
 A worker started manually with `npm --prefix home-worker start` is separate from the scheduled task; stop that terminal with Ctrl+C. Disabling the task alone does not stop a running worker. Queue processing runs inside the worker, so stopping every worker instance stops queue processing and webhook acceptance. Saved queue items are preserved and eligible pending items resume when the worker restarts; stopping does not clear the queue or cancel server-side publishing.
@@ -175,7 +178,7 @@ All application records, upload logs and sessions are stored in PostgreSQL. Ther
 
 The database uses a primary key and version checks to prevent concurrent updates from silently overwriting each other. Metadata is stored in JSONB rows, which PostgreSQL can query, and credentials are encrypted separately inside those rows. Take database backups and retain the encryption key with your secure deployment secrets.
 
-For an optional database integration test, set TEST_DATABASE_URL to a test PostgreSQL database and run `node --test test/database.test.js`. The test rolls back its changes.
+For an optional database integration test, put `TEST_DATABASE_URL` in the ignored `.env.local` file and run `node --env-file=.env.local --test test/database.test.js`. The test rolls back its changes.
 
 ## Run locally
 
@@ -278,7 +281,7 @@ Create one job per video with the same saved `Idempotency-Key` UUID on every ret
 }
 ```
 
-Send this to `POST /api/v1/videos`. `channel` is the channel's stable folder slug. `campaignName` selects a named campaign saved on the channel and also supplies the R2 campaign folder. The API resolves the URL automatically; uploads do not need to send campaignUrl. Names are matched case-insensitively, and the saved spelling is used for the folder. Unknown names are rejected. Folder and filenames must not contain slashes or `..`. Use unique filenames per channel/campaign. A conflicting job gets HTTP 409 rather than reusing another video's files.
+Send this to `POST /api/v1/videos`. `channel` is the channel's stable folder slug. `campaignName` selects a named campaign saved on the channel and also supplies the R2 campaign folder. The API resolves the URL automatically; uploads cannot send `campaignUrl` or `campaignUrls`. Names are matched case-insensitively, and the saved spelling is used for the folder. Unknown names are rejected. Folder and filenames must not contain slashes or `..`. Use unique filenames per channel/campaign. A conflicting job gets HTTP 409 rather than reusing another video's files.
 
 The response contains `id` (existing job/request UUID), `uploadId` (UUID generated by PostgreSQL), `objectKey`, `uploadUrl`, `headers`, and an optional `thumbnail` object with its own `objectKey`, `uploadUrl`, and `headers`. PUT the MP4 and JPG separately to their signed R2 URLs with exactly the returned headers. Do not send the channel bearer token to R2.
 
@@ -292,7 +295,7 @@ Run `npm run db:setup` to add the upload-log table before restarting the API. Th
 
 `youtubeDescription` (up to 5,000 characters), `instagramDescription` (up to 2,200 characters), `campaignName` (up to 150 characters), `videoFileName` (must end in `.mp4`), and `thumbnailFileName` (must end in `.jpg`) are all strictly required for creating video jobs via `POST /api/v1/videos`. The example agent (`examples/post-video.js`) reads them via CLI arguments and environment variables (`CAMPAIGN_NAME`, `THUMBNAIL_FILE`, `INSTAGRAM_DESCRIPTION`, `YOUTUBE_DESCRIPTION`).
 
-New videos select one configured campaign using `campaignName`. A legacy `campaignUrl` string is still accepted, but must match the selected name if both are supplied. Omitting both selects the channel's sole campaign; channels with several campaigns require a selection. A legacy `campaignUrls` array is accepted only with zero or one URL; multiple selections and sending both fields are rejected. Existing multi-campaign jobs remain readable and resumable.
+New videos select one configured campaign using `campaignName`. The request cannot include `campaignUrl` or `campaignUrls`; the selected campaign's URL is returned by the API. Existing multi-campaign jobs remain readable and resumable.
 
 Channel create/edit requests accept named campaigns:
 
@@ -300,6 +303,10 @@ Channel create/edit requests accept named campaigns:
 {"campaigns":[{"name":"summer-campaign","url":"https://contentrewards.com/c/campaigns/summer"}]}
 ```
 
-Channel settings provide Add campaign and Remove campaign controls with separate name and URL inputs. Names and URLs must each be unique within a channel. Existing URL-only configurations are presented with names derived from their URL slugs and can be renamed. New jobs capture the resolved URL; retries and existing jobs retain their original mapping after channel edits. No database schema migration is needed.
+Channel settings provide Add campaign and Remove campaign controls with separate name and URL inputs. Names and URLs must each be unique within a channel. Existing URL-only configurations are presented with names derived from their URL slugs and can be renamed. Every campaign has a stable ID. Unpublished jobs use that ID to resolve the current URL; completed social posts and campaign submissions keep the URL they used. Removing a campaign deactivates it so existing jobs retain their reference, but unpublished jobs cannot publish until the campaign is restored.
+
+Reward accounts store `platform` in a dedicated column. Channels have an internal UUID primary key, a unique slug, a reward account foreign key, and separate YouTube/Instagram account ID columns. Campaigns reference `channels.id` through `channel_id`. Jobs store only `campaign_id` for ownership; channel and reward account are derived by joining through the campaign. There is no reward bindings table. Channel campaign lists are assembled from `cliprelay_campaigns` for the API. Legacy webhook or multi-campaign jobs receive an inactive campaign reference with a nullable URL to retain their channel relationship and existing routing history. Other application records remain in `cliprelay_records`.
+
+Run `npm run db:check`, pause publishing and worker callbacks, then run `npm run db:setup` and deploy this API version together. The migration verifies legacy reward bindings against channel ownership before deleting the old generic rows, and rolls back on a mismatch. This migration targets the original generic-record schema; earlier draft schemas in this conversation were not deployed. Keep the existing `ENCRYPTION_KEY` so credentials remain readable.
 
 `hookText`, `caption`, and the general `description` are no longer required, stored for new jobs, or returned by the video API. Older clients may still send them; they are ignored. Publishing uses `youtubeDescription` and `instagramDescription`. Existing jobs retain their legacy caption fallback so they remain publishable.

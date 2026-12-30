@@ -7,8 +7,15 @@ mock.module('../lib/storage.js',{namedExports:{
  fail:(status,message)=>Object.assign(Error(message),{status})
 }});
 const {sendHomeWebhook}=await import('../lib/home-webhook.js');
-const {workerRequest,activeWorkerTunnel,tunnelOrigin}=await import('../lib/home-worker.js');
+const {workerRequest,activeWorkerTunnel,registeredWorkerTunnel,tunnelOrigin}=await import('../lib/home-worker.js');
 import {webhookSignature,verifyWebhook} from '../lib/worker-protocol.js';
+function readyResponse(url,options){
+ if(!String(url).endsWith('/home-worker/ready'))return null;
+ const timestamp=options.headers['X-ClipRelay-Timestamp'];
+ assert.equal(verifyWebhook(process.env.HOME_WORKER_SECRET,timestamp,options.body,options.headers['X-ClipRelay-Signature']),true);
+ const {nonce}=JSON.parse(options.body);
+ return {ok:true,json:async()=>({signature:webhookSignature(process.env.HOME_WORKER_SECRET,timestamp,'ready:'+nonce)})};
+}
 test('webhook rejects tampering, expired requests and invalid signatures',()=>{
  const secret='a'.repeat(64),body=JSON.stringify({jobId:'test'}),timestamp=String(Date.now());
  const signature=webhookSignature(secret,timestamp,body);
@@ -22,6 +29,7 @@ test('webhook delivery requires receiver acknowledgement and preserves offline e
  const job={id:'test',rewardAccountId:'creator',campaignUrls:['campaign'],targets:{youtube:{url:'https://youtube.com/watch?v=test'}}};
  records.set('workers/creator',{value:{expires:Date.now()+90000,tunnelUrl:'https://receiver.trycloudflare.com'}});
  t.mock.method(globalThis,'fetch',async(url,options)=>{
+  const ready=readyResponse(url,options);if(ready)return ready;
   assert.equal(String(url),'https://receiver.trycloudflare.com/home-worker/webhook');
   assert.equal(options.redirect,'error');
   assert.equal(verifyWebhook(process.env.HOME_WORKER_SECRET,options.headers['X-ClipRelay-Timestamp'],options.body,options.headers['X-ClipRelay-Signature']),true);
@@ -29,6 +37,10 @@ test('webhook delivery requires receiver acknowledgement and preserves offline e
   return {ok:true,json:async()=>({accepted:true,jobId:'test'})};
  });
  assert.equal((await sendHomeWebhook(job,'youtube')).accepted,true);
+ let probes=0;
+ t.mock.method(globalThis,'fetch',async()=>{probes++;return {ok:true,json:async()=>({signature:'invalid'})};});
+ assert.equal((await sendHomeWebhook(job,'youtube')).accepted,false);
+ assert.equal(probes,1,'Unverified tunnel never receives job details');
  t.mock.method(globalThis,'fetch',async()=>{throw Error('offline');});
  const offline=await sendHomeWebhook(job,'youtube');
  assert.equal(offline.accepted,false);
@@ -44,6 +56,7 @@ test('signed heartbeat state selects the current account tunnel and expires safe
  const received=[];
  const job={id:'tunnel-job',rewardAccountId:'creator',targets:{youtube:{url:'https://youtube.com/watch?v=test'}}};
  t.mock.method(globalThis,'fetch',async(url,options)=>{
+  const ready=readyResponse(url,options);if(ready)return ready;
   received.push(String(url));
   assert.equal(verifyWebhook(process.env.HOME_WORKER_SECRET,options.headers['X-ClipRelay-Timestamp'],options.body,options.headers['X-ClipRelay-Signature']),true);
   return {ok:true,json:async()=>({accepted:true,jobId:job.id})};
@@ -63,8 +76,49 @@ test('signed heartbeat state selects the current account tunnel and expires safe
  assert.equal(await activeWorkerTunnel('creator'),'https://second.trycloudflare.com');
  records.get('workers/creator').value.expires=Date.now()-1;
  const count=received.length;
- assert.equal((await sendHomeWebhook(job,'youtube')).accepted,false);assert.equal(received.length,count);
+ assert.equal(await activeWorkerTunnel('creator'),null);
+ assert.equal((await sendHomeWebhook(job,'youtube')).accepted,true);assert.equal(received.length,count+1);
+ assert.equal((await sendHomeWebhook(job,'youtube',{source:'dispatch'})).accepted,true);
+ assert.equal(received.at(-1),'https://second.trycloudflare.com/home-worker/webhook');
+ records.get('workers/creator').value.tunnelUpdatedAt=new Date(Date.now()-37*60*60*1000).toISOString();
+ assert.equal((await sendHomeWebhook(job,'youtube',{source:'cron'})).accepted,true);
+ records.get('workers/creator').value.tunnelUpdatedAt=new Date().toISOString();
  await workerRequest('heartbeat','creator',{instance,tunnelUrl:null});assert.equal(await activeWorkerTunnel('creator'),null);
+ assert.equal((await sendHomeWebhook(job,'youtube',{source:'dispatch'})).accepted,false);
  await workerRequest('heartbeat','creator',{instance,tunnelUrl:'https://third.trycloudflare.com'});
  await workerRequest('stop','creator',{instance});assert.equal(await activeWorkerTunnel('creator'),null);
+ assert.equal(await registeredWorkerTunnel('creator'),'https://third.trycloudflare.com');
+});
+
+test('event-driven tunnel registration supports manual delivery without periodic heartbeats',async t=>{
+ const instance='33333333-3333-3333-3333-333333333333';
+ process.env.HOME_WORKER_SECRET='b'.repeat(64);
+ t.after(()=>{delete process.env.HOME_WORKER_SECRET;records.clear();});
+ const job={id:'manual-job',rewardAccountId:'creator',targets:{youtube:{url:'https://youtube.com/watch?v=test'}}};
+ let deliveries=0;
+ t.mock.method(globalThis,'fetch',async(url,options)=>{const ready=readyResponse(url,options);if(ready)return ready;deliveries++;return {ok:true,json:async()=>({accepted:true,jobId:job.id})};});
+ await workerRequest('tunnel','creator',{instance,tunnelUrl:'https://event.trycloudflare.com'});
+ assert.equal(await activeWorkerTunnel('creator'),null,'Tunnel registration does not create a heartbeat lease');
+ assert.equal((await sendHomeWebhook(job,'youtube',{source:'cron'})).accepted,true);
+ assert.equal((await sendHomeWebhook(job,'youtube',{source:'dispatch'})).accepted,true);
+ assert.equal(deliveries,2);
+ await workerRequest('tunnel','creator',{instance,tunnelUrl:null});
+ assert.equal((await sendHomeWebhook(job,'youtube',{source:'dispatch'})).accepted,false);
+ assert.equal(deliveries,2);
+});
+
+test('new signed tunnel URL replaces an older active worker without a lease wait',async()=>{
+ const oldInstance='44444444-4444-4444-4444-444444444444';
+ const newInstance='55555555-5555-5555-5555-555555555555';
+ try{
+  await workerRequest('heartbeat','creator',{instance:oldInstance,tunnelUrl:'https://old.trycloudflare.com'});
+  assert.equal((await workerRequest('tunnel','creator',{instance:newInstance,tunnelUrl:'https://new.trycloudflare.com'})).ok,true);
+  assert.equal(await registeredWorkerTunnel('creator'),'https://new.trycloudflare.com');
+  assert.equal(await activeWorkerTunnel('creator'),null,'Replacement clears the previous lease');
+  await assert.rejects(workerRequest('heartbeat','creator',{instance:oldInstance}),error=>error.status===409);
+  await workerRequest('tunnel','creator',{instance:oldInstance,tunnelUrl:null});
+  assert.equal(await registeredWorkerTunnel('creator'),'https://new.trycloudflare.com','Late close cannot clear the new URL');
+  await workerRequest('heartbeat','creator',{instance:newInstance});
+  assert.equal(await activeWorkerTunnel('creator'),'https://new.trycloudflare.com');
+ }finally{records.clear();}
 });
