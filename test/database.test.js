@@ -5,7 +5,7 @@ import {randomBytes,randomUUID} from 'node:crypto';
 test('PostgreSQL persists metadata, encrypts credentials and rejects stale writes',{skip:!process.env.TEST_DATABASE_URL},async()=>{
  process.env.DATABASE_URL=process.env.TEST_DATABASE_URL;
  process.env.ENCRYPTION_KEY=randomBytes(32).toString('hex');
- const {databasePool,schema,migrateEntityRecords,migrateJobStorage,migrateRewardAccountStorage,saveRecord,readRecord,listRecords,createUploadLog,updateUploadLog,readUploadLog}=await import('../lib/database.js');
+ const {databasePool,schema,migrateEntityRecords,migrateJobStorage,migrateRewardAccountStorage,saveRecord,readRecord,listRecords,deleteRecord,createUploadLog,updateUploadLog,readUploadLog}=await import('../lib/database.js');
  const {resolveJobCampaign}=await import('../lib/campaigns.js');
  const pool=databasePool();
  const client=await pool.connect();
@@ -43,15 +43,20 @@ test('PostgreSQL persists metadata, encrypts credentials and rejects stale write
   await assert.rejects(createUploadLog({...upload,requestId:randomUUID()},client),{status:409});
   await updateUploadLog(uploadId,'uploaded',{video:{uploaded:true},thumbnail:{uploaded:true}},client);
   assert.equal((await readUploadLog(uploadId,client)).status,'uploaded');
-  const accountId='account-'+randomUUID(),channelId='channel-'+randomUUID(),jobId=randomUUID();
+  const accountId='account-'+randomUUID()+'@gmail.com',channelId='channel-'+randomUUID(),jobId=randomUUID();
+  await assert.rejects(saveRecord('rewardAccounts/invalid-account',{id:'invalid-account',name:'Invalid',platform:'contentrewards'},undefined,client),{status:400});
+  await assert.rejects(saveRecord('rewardAccounts/invalid@example.com',{id:'invalid@example.com',name:'Invalid',platform:'contentrewards'},undefined,client),{status:400});
   await saveRecord('rewardAccounts/'+accountId,{id:accountId,name:'Creator',platform:'contentrewards'},undefined,client);
   const storedAccount=(await client.query('SELECT id,name,platform FROM cliprelay_reward_accounts WHERE id=$1',[accountId])).rows[0];
   assert.deepEqual(storedAccount,{id:accountId,name:'Creator',platform:'contentrewards'});
+  await saveRecord('rewardAccounts/'+accountId,{id:accountId,name:'Creator',platform:'contentrewards',platforms:['contentrewards','vyro']},(await readRecord('rewardAccounts/'+accountId,client)).tag,client);
+  assert.deepEqual((await readRecord('rewardAccounts/'+accountId,client)).value.platforms,['contentrewards','vyro']);
+  assert.deepEqual((await listRecords('rewardAccounts',client)).find(a=>a.id===accountId).platforms,['contentrewards','vyro']);
   assert.equal((await client.query("SELECT count(*)::int AS count FROM information_schema.columns WHERE table_schema=current_schema() AND table_name='cliprelay_reward_accounts' AND column_name='data'")).rows[0].count,0);
   await saveRecord('channels/'+channelId,{slug:channelId,name:'Channel',rewardAccountId:accountId,youtube:'channel-secret',campaigns:[{name:'Campaign',url:'https://contentrewards.com/c/campaigns/first'}]},undefined,client);
   const initialChannel=(await readRecord('channels/'+channelId,client)).value;
   assert.equal(initialChannel.rewardAccountIds.contentrewards,accountId);
-  const vyroId='vyro-'+randomUUID();
+  const vyroId='vyro-'+randomUUID()+'@gmail.com';
   await saveRecord('rewardAccounts/'+vyroId,{id:vyroId,name:'Vyro creator',platform:'vyro'},undefined,client);
   const withVyro={...initialChannel,rewardAccountIds:{...initialChannel.rewardAccountIds,vyro:vyroId}};
   await saveRecord('channels/'+channelId,withVyro,(await readRecord('channels/'+channelId,client)).tag,client);
@@ -130,9 +135,9 @@ test('PostgreSQL persists metadata, encrypts credentials and rejects stale write
   await assert.rejects(saveRecord('jobs/'+randomUUID(),{...job,channel:otherChannel,campaignId},undefined,client),{status:409});
   await client.query('ROLLBACK TO SAVEPOINT wrong_campaign');
   await saveRecord('jobs/'+jobId,{...job,title:'Updated'},jobVersion,client);
-  const legacyId=randomUUID(),legacyChannel='legacy-'+randomUUID();
+  const legacyId=randomUUID(),legacyChannel='legacy-'+randomUUID(),legacyAccountId=legacyChannel+'@gmail.com';
   const legacyBinding='rewardBindings/contentrewards/youtube/legacy-'+randomUUID();
-  const legacyRows=[['rewardAccounts/'+legacyChannel,{id:legacyChannel,name:'Legacy',platform:'contentrewards'}],[legacyBinding,{channelId:legacyBinding.split('/').at(-1),rewardAccountId:legacyChannel,platform:'contentrewards'}],['channels/'+legacyChannel,{slug:legacyChannel,name:'Legacy',rewardAccountId:legacyChannel,youtubeChannelId:legacyBinding.split('/').at(-1),campaigns:[{name:'Legacy',url:'https://contentrewards.com/c/campaigns/legacy'}]}],['jobs/'+legacyId,{id:legacyId,channel:legacyChannel,rewardAccountId:legacyChannel,campaignName:'Legacy',campaignUrls:['https://contentrewards.com/c/campaigns/legacy'],targets:{}}]];
+  const legacyRows=[['rewardAccounts/'+legacyAccountId,{id:legacyAccountId,name:'Legacy',platform:'contentrewards'}],[legacyBinding,{channelId:legacyBinding.split('/').at(-1),rewardAccountId:legacyAccountId,platform:'contentrewards'}],['channels/'+legacyChannel,{slug:legacyChannel,name:'Legacy',rewardAccountId:legacyAccountId,youtubeChannelId:legacyBinding.split('/').at(-1),campaigns:[{name:'Legacy',url:'https://contentrewards.com/c/campaigns/legacy'}]}],['jobs/'+legacyId,{id:legacyId,channel:legacyChannel,rewardAccountId:legacyAccountId,campaignName:'Legacy',campaignUrls:['https://contentrewards.com/c/campaigns/legacy'],targets:{}}]];
   for(const [recordName,recordData] of legacyRows)await client.query('INSERT INTO cliprelay_records(name,kind,data,version) VALUES($1,$2,$3::jsonb,$4)',[recordName,recordName.split('/')[0],JSON.stringify(recordData),randomUUID()]);
   await migrateEntityRecords(client);
   const migrated=(await readRecord('jobs/'+legacyId,client)).value;
@@ -160,6 +165,35 @@ test('PostgreSQL persists metadata, encrypts credentials and rejects stale write
   assert.equal((await client.query("SELECT count(*)::int AS count FROM information_schema.columns WHERE table_schema=current_schema() AND table_name='cliprelay_jobs' AND column_name='data'")).rows[0].count,0);
   process.env.ENCRYPTION_KEY=randomBytes(32).toString('hex');
   await assert.rejects(readRecord(name,client));
+  const tempAccount='temp-'+randomUUID()+'@gmail.com',tempChannel='temp-'+randomUUID(),tempJob=randomUUID();
+  await saveRecord('rewardAccounts/'+tempAccount,{id:tempAccount,name:'Temp',platform:'contentrewards'},undefined,client);
+  await saveRecord('workers/'+tempAccount,{instance:randomUUID(),expires:0},undefined,client);
+  await saveRecord('channels/'+tempChannel,{slug:tempChannel,name:'Temp',rewardAccountId:tempAccount,campaigns:[{name:'Temp',url:'https://contentrewards.com/c/campaigns/temp'}]},undefined,client);
+  const tempCampaignId=(await readRecord('channels/'+tempChannel,client)).value.campaigns[0].id;
+  const tempUploadId=await createUploadLog({requestId:tempJob,channel:tempChannel,campaignName:'Temp',videoKey:tempChannel+'/Temp/v.mp4',thumbnailKey:tempChannel+'/Temp/t.jpg'},client);
+  await saveRecord('jobs/'+tempJob,{id:tempJob,channel:tempChannel,campaignId:tempCampaignId,uploadId:tempUploadId,title:'Temp video',targets:{}},undefined,client);
+  const removedAccount=await deleteRecord('rewardAccounts/'+tempAccount,client);
+  assert.equal(removedAccount.deleted,true);assert.equal(removedAccount.id,tempAccount);
+  assert.equal(removedAccount.deletedJobs,1);assert.equal(removedAccount.deletedUploads,1);
+  assert.deepEqual(removedAccount.objectKeys.sort(),[tempChannel+'/Temp/t.jpg',tempChannel+'/Temp/v.mp4'].sort());
+  const unlinkedTemp=(await readRecord('channels/'+tempChannel,client)).value;
+  assert.equal(unlinkedTemp.rewardAccountId,undefined);
+  assert.deepEqual(unlinkedTemp.rewardAccountIds,{});
+  const tempJob2=randomUUID();
+  const tempUploadId2=await createUploadLog({requestId:tempJob2,channel:tempChannel,campaignName:'Temp',videoKey:tempChannel+'/Temp/v2.mp4',thumbnailKey:tempChannel+'/Temp/t2.jpg'},client);
+  await saveRecord('jobs/'+tempJob2,{id:tempJob2,channel:tempChannel,campaignId:tempCampaignId,uploadId:tempUploadId2,title:'Temp video 2',targets:{}},undefined,client);
+  const removedChannel=await deleteRecord('channels/'+tempChannel,client);
+  assert.equal(removedChannel.deleted,true);assert.equal(removedChannel.slug,tempChannel);
+  assert.equal(removedChannel.deletedJobs,1);assert.equal(removedChannel.deletedUploads,1);
+  assert.deepEqual(removedChannel.objectKeys.sort(),[tempChannel+'/Temp/t2.jpg',tempChannel+'/Temp/v2.mp4'].sort());
+  await assert.rejects(deleteRecord('rewardAccounts/'+tempAccount,client),{status:404});
+  assert.equal((await client.query('SELECT 1 FROM cliprelay_records WHERE name=$1',['workers/'+tempAccount])).rows.length,0);
+  const fks=(await client.query(`SELECT c.conrelid::regclass::text AS tbl,a.attname AS col,c.confdeltype
+    FROM pg_constraint c JOIN pg_attribute a ON a.attrelid=c.conrelid AND a.attnum=c.conkey[1]
+    WHERE c.contype='f' AND c.conrelid IN (
+      to_regclass('cliprelay_channels'),to_regclass('cliprelay_campaigns'),to_regclass('cliprelay_jobs')
+    ) ORDER BY 1,2`)).rows;
+  assert.ok(fks.length>=4 && fks.every(row=>row.confdeltype==='c'));
  }finally{
   await client.query('ROLLBACK');
   client.release();

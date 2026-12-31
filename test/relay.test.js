@@ -32,6 +32,40 @@ mock.module('../lib/storage.js',{namedExports:{
   fail,ready:()=>true,uploadURL:async key=>'https://storage.example/'+key,downloadURL:async()=>'https://storage.example/video',
   read:async name=>{if(!records.has(name))throw fail(404,'missing');return structuredClone(records.get(name));},
   save:async(name,value,tag)=>{const prev=records.get(name);if(prev?.tag!==tag)throw fail(409,'conflict');const next=randomUUID();records.set(name,{tag:next,value:structuredClone(value)});return next;},
+  remove:async name=>{
+   if(!records.delete(name))throw fail(404,'missing');
+   const objectKeys=[];let deletedJobs=0,deletedUploads=0;
+   const deleteUploadsForChannel=slug=>{
+    for(const [k,r] of [...records.entries()]){
+     if(k.startsWith('jobs/') && r.value.channel===slug){
+      if(r.value.key)objectKeys.push(r.value.key);
+      if(r.value.thumbnailKey)objectKeys.push(r.value.thumbnailKey);
+      records.delete(k);deletedJobs++;
+     }
+    }
+    for(const [k,r] of [...uploadLogs.entries()]){
+     if(r.channel===slug){
+      if(r.videoKey)objectKeys.push(r.videoKey);
+      if(r.thumbnailKey)objectKeys.push(r.thumbnailKey);
+      uploadLogs.delete(k);deletedUploads++;
+     }
+    }
+   };
+   if(name.startsWith('rewardAccounts/')){
+    const id=name.slice('rewardAccounts/'.length);
+    for(const [k,r] of records.entries()){
+     if(!k.startsWith('channels/'))continue;
+     const linked=r.value.rewardAccountId===id || Object.values(r.value.rewardAccountIds || {}).includes(id);
+     if(!linked)continue;
+     deleteUploadsForChannel(r.value.slug);
+     if(r.value.rewardAccountId===id)r.value.rewardAccountId=null;
+     if(r.value.rewardAccountIds)r.value.rewardAccountIds=Object.fromEntries(Object.entries(r.value.rewardAccountIds).filter(([,v])=>v!==id));
+    }
+   }else if(name.startsWith('channels/')){
+    deleteUploadsForChannel(name.slice('channels/'.length));
+   }
+   return {deleted:true,deletedJobs,deletedUploads,objectKeys:[...new Set(objectKeys)]};
+  },
   list:async type=>[...records.entries()].filter(([k])=>k.startsWith(type+'/')).map(([,r])=>structuredClone(r.value))
 }});
 const {default:handler}=await import('../api/relay.js');
@@ -135,24 +169,24 @@ test('browser submission claims prevent duplicate clicks and support reconciliat
  const id=randomUUID();
  const path='jobs/'+id;
  const target={url:'https://www.youtube.com/watch?v=test',done:true};
- records.set('rewardAccounts/test-account',{tag:'account',value:{id:'test-account',name:'Test',platform:'contentrewards'}});
- records.get('channels/podpulse').value.rewardAccountId='test-account';
+ records.set('rewardAccounts/test-account@gmail.com',{tag:'account',value:{id:'test-account@gmail.com',name:'Test',platform:'contentrewards'}});
+ records.get('channels/podpulse').value.rewardAccountId='test-account@gmail.com';
  records.get('channels/podpulse').value.youtubeChannelId='UCpodpulse';
- records.set(path,{tag:'initial',value:{rewardAccountId:'test-account',id,created:new Date().toISOString(),channel:'podpulse',campaignUrl:'https://contentrewards.com/c/campaigns/test',targets:{youtube:target}}});
+ records.set(path,{tag:'initial',value:{rewardAccountId:'test-account@gmail.com',id,created:new Date().toISOString(),channel:'podpulse',campaignUrl:'https://contentrewards.com/c/campaigns/test',targets:{youtube:target}}});
  const action=body=>call('videos/'+id+'/submission/youtube',process.env.ADMIN_TOKEN,body);
  const reason='Posts have to be submitted within 30 minutes of going live.';
  const failed=await action({step:'fail',error:reason});
  assert.equal(failed.data.targets.youtube.status,'Submission failed');
  assert.equal(failed.data.targets.youtube.submissions[0].error,reason);
- assert.equal((await action({rewardAccountId:'test-account',step:'claim'})).code,409);
+ assert.equal((await action({rewardAccountId:'test-account@gmail.com',step:'claim'})).code,409);
  delete records.get(path).value.targets.youtube.submissions['https://contentrewards.com/c/campaigns/test'].error;
- const claim=await action({rewardAccountId:'test-account',step:'claim'});
+ const claim=await action({rewardAccountId:'test-account@gmail.com',step:'claim'});
  assert.equal(claim.code,200);
- assert.equal((await action({rewardAccountId:'test-account',step:'claim'})).code,409);
+ assert.equal((await action({rewardAccountId:'test-account@gmail.com',step:'claim'})).code,409);
  assert.equal((await action({step:'confirm',attempt:'wrong'})).code,409);
  assert.equal((await action({step:'fail',error:'Receipt not found'})).data.targets.youtube.status,'Check submission');
  assert.equal((await call('videos/'+id+'/submission/youtube','',{step:'resolve',outcome:'absent'},undefined,browserAdminHeaders())).data.targets.youtube.status,'Awaiting submission');
- const retry=await action({rewardAccountId:'test-account',step:'claim'});
+ const retry=await action({rewardAccountId:'test-account@gmail.com',step:'claim'});
  assert.notEqual(retry.data.attempt,claim.data.attempt);
  assert.equal((await action({step:'fail',error:reason,rejected:true,attempt:claim.data.attempt})).code,409);
  const rejected=await action({step:'fail',error:reason,rejected:true,attempt:retry.data.attempt});
@@ -160,9 +194,9 @@ test('browser submission claims prevent duplicate clicks and support reconciliat
  assert.equal(rejected.data.targets.youtube.submissions[0].error,reason);
  assert.equal((await action({step:'fail',error:reason,rejected:true,attempt:retry.data.attempt})).data.targets.youtube.status,'Submission failed');
  delete records.get(path).value.targets.youtube.submissions['https://contentrewards.com/c/campaigns/test'].error;
- const finalClaim=await action({rewardAccountId:'test-account',step:'claim'});
+ const finalClaim=await action({rewardAccountId:'test-account@gmail.com',step:'claim'});
  assert.equal((await action({step:'confirm',attempt:finalClaim.data.attempt})).data.targets.youtube.status,'Delivered');
- assert.equal((await action({rewardAccountId:'test-account',step:'claim'})).code,409);
+ assert.equal((await action({rewardAccountId:'test-account@gmail.com',step:'claim'})).code,409);
  assert.equal((await action({step:'fail',error:reason})).data.targets.youtube.status,'Delivered');
 });
 
@@ -170,7 +204,7 @@ test('new videos select one campaign while legacy multi-campaign jobs retain the
  const admin=process.env.ADMIN_TOKEN;
  const urls=['music','clips','events'].map(id=>'https://contentrewards.com/c/campaigns/'+id);
  const channel='variety';
- const created=await call('channels',admin,{slug:channel,name:'Variety',rewardAccountId:'test-account',youtube:'refresh',campaignUrls:[...urls,urls[0]+'/']});
+ const created=await call('channels',admin,{slug:channel,name:'Variety',rewardAccountId:'test-account@gmail.com',youtube:'refresh',campaignUrls:[...urls,urls[0]+'/']});
  assert.deepEqual(created.data.campaignUrls,urls);
  records.get('channels/'+channel).value.youtubeChannelId='UCvariety';
  const id=randomUUID();
@@ -193,14 +227,14 @@ test('new videos select one campaign while legacy multi-campaign jobs retain the
  const dest=records.get('jobs/'+id).value.targets.youtube;
  Object.assign(dest,{done:true,url:'https://www.youtube.com/watch?v=clip'});
  const submit=body=>call('videos/'+id+'/submission/youtube',admin,body);
- assert.equal((await submit({rewardAccountId:'test-account',step:'claim'})).code,400);
- assert.equal((await submit({rewardAccountId:'test-account',step:'claim',campaignUrl:urls[2]})).code,400);
- const claimA=await submit({rewardAccountId:'test-account',step:'claim',campaignUrl:urls[0]});
- const claimB=await submit({rewardAccountId:'test-account',step:'claim',campaignUrl:urls[1]});
+ assert.equal((await submit({rewardAccountId:'test-account@gmail.com',step:'claim'})).code,400);
+ assert.equal((await submit({rewardAccountId:'test-account@gmail.com',step:'claim',campaignUrl:urls[2]})).code,400);
+ const claimA=await submit({rewardAccountId:'test-account@gmail.com',step:'claim',campaignUrl:urls[0]});
+ const claimB=await submit({rewardAccountId:'test-account@gmail.com',step:'claim',campaignUrl:urls[1]});
  assert.equal((await submit({step:'confirm',campaignUrl:urls[1],attempt:claimA.data.attempt})).code,409);
  const partial=await submit({step:'confirm',campaignUrl:urls[1],attempt:claimB.data.attempt});
  assert.deepEqual(partial.data.targets.youtube.submissions.map(s=>s.status),['Check submission','Delivered']);
- assert.equal((await submit({rewardAccountId:'test-account',step:'claim',campaignUrl:urls[1]})).code,409);
+ assert.equal((await submit({rewardAccountId:'test-account@gmail.com',step:'claim',campaignUrl:urls[1]})).code,409);
  const result=await call('videos/'+id+'/submission/youtube','',{step:'resolve',campaignUrl:urls[0],outcome:'received'},undefined,browserAdminHeaders());
  assert.equal(result.data.targets.youtube.status,'Delivered');
 });
@@ -458,92 +492,162 @@ test('dashboard cookie survives refresh and OAuth return, and logout revokes it'
 
  test('reward account ownership prevents duplicate YouTube reassignment and mismatched workers',async()=>{
  const admin=process.env.ADMIN_TOKEN;
- for(const id of ['owner-a','owner-b'])assert.equal((await call('reward-accounts',admin,{id,name:id})).code,200);
- assert.equal((await call('channels',admin,{slug:'owner-first',name:'First',rewardAccountId:'owner-a'})).code,200);
+ for(const id of ['owner-a@gmail.com','owner-b@gmail.com'])assert.equal((await call('reward-accounts',admin,{id,name:id})).code,200);
+ assert.equal((await call('channels',admin,{slug:'owner-first',name:'First',rewardAccountId:'owner-a@gmail.com'})).code,200);
  records.get('channels/owner-first').value.youtubeChannelId='UCshared';
  assert.equal((await call('channels/owner-first',admin,{name:'First'})).code,200);
- assert.equal((await call('channels/owner-first',admin,{rewardAccountId:'owner-b'})).code,409);
+ assert.equal((await call('channels/owner-first',admin,{rewardAccountId:'owner-b@gmail.com'})).code,409);
  await call('channels',admin,{slug:'owner-copy',name:'Copy'});
  records.get('channels/owner-copy').value.youtubeChannelId='UCshared';
- assert.equal((await call('channels/owner-copy',admin,{rewardAccountId:'owner-b'})).code,409);
- assert.equal((await call('channels/owner-copy',admin,{rewardAccountId:'owner-a'})).code,409);
+ assert.equal((await call('channels/owner-copy',admin,{rewardAccountId:'owner-b@gmail.com'})).code,409);
+ assert.equal((await call('channels/owner-copy',admin,{rewardAccountId:'owner-a@gmail.com'})).code,409);
  const {bindYouTube}=await import('../lib/reward-accounts.js');
- await assert.rejects(bindYouTube('UCshared','owner-b'),{status:409});
+ await assert.rejects(bindYouTube('UCshared','owner-b@gmail.com'),{status:409});
  const id=randomUUID();
- records.set('jobs/'+id,{tag:'new',value:{id,channel:'owner-first',created:new Date().toISOString(),rewardAccountId:'owner-a',rewardPlatform:'contentrewards',campaignUrls:['https://contentrewards.com/c/campaigns/test'],targets:{youtube:{done:true,url:'https://youtube.com/watch?v=clip'}}}});
- assert.equal((await call('videos/'+id+'/submission/youtube',admin,{step:'claim',rewardAccountId:'owner-b'})).code,409);
- assert.equal((await call('videos/'+id+'/submission/youtube',admin,{step:'claim',rewardAccountId:'owner-a'})).code,200);
+ records.set('jobs/'+id,{tag:'new',value:{id,channel:'owner-first',created:new Date().toISOString(),rewardAccountId:'owner-a@gmail.com',rewardPlatform:'contentrewards',campaignUrls:['https://contentrewards.com/c/campaigns/test'],targets:{youtube:{done:true,url:'https://youtube.com/watch?v=clip'}}}});
+ assert.equal((await call('videos/'+id+'/submission/youtube',admin,{step:'claim',rewardAccountId:'owner-b@gmail.com'})).code,409);
+ assert.equal((await call('videos/'+id+'/submission/youtube',admin,{step:'claim',rewardAccountId:'owner-a@gmail.com'})).code,200);
  });
 
 test('a channel accepts one reward account per kind',async()=>{
  const admin=process.env.ADMIN_TOKEN;
- for(const [id,platform] of [['kind-cr-a','contentrewards'],['kind-cr-b','contentrewards'],['kind-vyro-a','vyro'],['kind-vyro-b','vyro']]){
+ for(const [id,platform] of [['kind-cr-a@gmail.com','contentrewards'],['kind-cr-b@gmail.com','contentrewards'],['kind-vyro-a@gmail.com','vyro'],['kind-vyro-b@gmail.com','vyro']]){
    assert.equal((await call('reward-accounts',admin,{id,name:id,platform})).code,200);
  }
- const created=await call('channels',admin,{slug:'mixed-rewards',name:'Mixed rewards',rewardAccountId:'kind-cr-a',rewardAccountIds:{vyro:'kind-vyro-a'}});
+ const created=await call('channels',admin,{slug:'mixed-rewards',name:'Mixed rewards',rewardAccountId:'kind-cr-a@gmail.com',rewardAccountIds:{vyro:'kind-vyro-a@gmail.com'}});
  assert.equal(created.code,200);
- assert.deepEqual(created.data.rewardAccountIds,{contentrewards:'kind-cr-a',vyro:'kind-vyro-a'});
- assert.equal((await call('channels/mixed-rewards',admin,{rewardAccountId:'kind-cr-b'})).code,409);
- assert.equal((await call('channels/mixed-rewards',admin,{rewardAccountIds:{contentrewards:'kind-cr-b'}})).code,409);
- assert.equal((await call('channels/mixed-rewards',admin,{rewardAccountIds:{vyro:'kind-vyro-b'}})).code,409);
- assert.equal((await call('channels/mixed-rewards',admin,{rewardAccountIds:{vyro:'kind-cr-a'}})).code,409);
- assert.equal((await call('channels',admin,{slug:'wrong-kind',name:'Wrong kind',rewardAccountIds:{vyro:'kind-cr-a'}})).code,400);
- assert.equal((await call('reward-accounts/kind-vyro-a',admin,{name:'Renamed',platform:'contentrewards'})).code,409);
- const legacy=await call('channels',admin,{slug:'legacy-plus-vyro',name:'Legacy',rewardAccountId:'kind-cr-a'});
+ assert.deepEqual(created.data.rewardAccountIds,{contentrewards:'kind-cr-a@gmail.com',vyro:'kind-vyro-a@gmail.com'});
+ assert.equal((await call('channels/mixed-rewards',admin,{rewardAccountId:'kind-cr-b@gmail.com'})).code,409);
+ assert.equal((await call('channels/mixed-rewards',admin,{rewardAccountIds:{contentrewards:'kind-cr-b@gmail.com'}})).code,409);
+ assert.equal((await call('channels/mixed-rewards',admin,{rewardAccountIds:{vyro:'kind-vyro-b@gmail.com'}})).code,409);
+ assert.equal((await call('channels/mixed-rewards',admin,{rewardAccountIds:{vyro:'kind-cr-a@gmail.com'}})).code,409);
+ assert.equal((await call('channels',admin,{slug:'wrong-kind',name:'Wrong kind',rewardAccountIds:{vyro:'kind-cr-a@gmail.com'}})).code,400);
+ assert.equal((await call('reward-accounts/kind-vyro-a@gmail.com',admin,{name:'Renamed',platform:'contentrewards'})).code,409);
+ const legacy=await call('channels',admin,{slug:'legacy-plus-vyro',name:'Legacy',rewardAccountId:'kind-cr-a@gmail.com'});
  assert.equal(legacy.code,200);
- assert.equal((await call('channels/legacy-plus-vyro',admin,{rewardAccountIds:{vyro:'kind-vyro-b'}})).code,200);
+ assert.equal((await call('channels/legacy-plus-vyro',admin,{rewardAccountIds:{vyro:'kind-vyro-b@gmail.com'}})).code,200);
+});
+
+test('clipping accounts require Gmail IDs on create and update',async()=>{
+ const admin=process.env.ADMIN_TOKEN;
+ for(const id of ['creator','creator@example.com','@gmail.com','creator@gmail.com.evil','a/b@gmail.com','a..b@gmail.com',42]){
+   const result=await call('reward-accounts',admin,{id,name:'Invalid'});
+   assert.equal(result.code,400);
+   assert.match(result.data.error,/@gmail.com/);
+ }
+ const created=await call('reward-accounts',admin,{id:' Creator.Test+clips@GMAIL.COM ',name:'Gmail creator'});
+ assert.equal(created.code,200);
+ assert.equal(created.data.id,'creator.test+clips@gmail.com');
+ const updated=await call('reward-accounts/'+encodeURIComponent(created.data.id),admin,{name:'Renamed'});
+ assert.equal(updated.code,200);
+ assert.equal(updated.data.name,'Renamed');
+ assert.equal((await call('reward-accounts',admin,{id:created.data.id,name:'Duplicate'})).code,409);
+ records.set('rewardAccounts/legacy-creator',{tag:'legacy',value:{id:'legacy-creator',name:'Legacy',platform:'contentrewards'}});
+ const legacyUpdate=await call('reward-accounts/legacy-creator',admin,{name:'Updated legacy'});
+ assert.equal(legacyUpdate.code,400);
+ assert.match(legacyUpdate.data.error,/@gmail.com/);
+});
+
+test('one clipping account supports multiple platform logins',async()=>{
+ const admin=process.env.ADMIN_TOKEN;
+ const account=await call('reward-accounts',admin,{id:'shared-logins@gmail.com',name:'Shared logins',platforms:['contentrewards','vyro']});
+ assert.equal(account.code,200);
+ assert.deepEqual(account.data.platforms,['contentrewards','vyro']);
+ const channel=await call('channels',admin,{slug:'shared-logins-channel',name:'Shared channel',rewardAccountIds:{contentrewards:'shared-logins@gmail.com',vyro:'shared-logins@gmail.com'}});
+ assert.equal(channel.code,200);
+ assert.equal(channel.data.rewardAccountId,'shared-logins@gmail.com');
+ assert.equal((await call('reward-accounts/shared-logins@gmail.com',admin,{name:'Shared',platforms:['contentrewards']})).code,409);
+});
+
+test('clipping accounts and channels delete linked uploads and R2 objects',async()=>{
+ const admin=process.env.ADMIN_TOKEN;
+ const accountId='removable@gmail.com',slug='removable-channel';
+ assert.equal((await call('reward-accounts',admin,{id:accountId,name:'Removable',platforms:['contentrewards','vyro']})).code,200);
+ records.set('workers/'+accountId,{tag:'worker',value:{instance:randomUUID(),expires:0,state:'offline'}});
+ assert.equal((await call('channels',admin,{slug,name:'Removable channel',rewardAccountId:accountId,rewardAccountIds:{vyro:accountId}})).code,200);
+ assert.equal((await call('reward-accounts/'+encodeURIComponent(accountId),'invalid',undefined,undefined,{},'DELETE')).code,401);
+ assert.equal((await call('channels/'+slug,'invalid',undefined,undefined,{},'DELETE')).code,401);
+ assert.equal((await call('reward-accounts/not-gmail',admin,undefined,undefined,{},'DELETE')).code,400);
+ assert.equal((await call('channels/INVALID',admin,undefined,undefined,{},'DELETE')).code,400);
+ const accountJobId=randomUUID(),videoKey=slug+'/camp/a.mp4',thumbKey=slug+'/camp/a.jpg';
+ objects.set(videoKey,{bytes:10});objects.set(thumbKey,{bytes:5});
+ uploadLogs.set(accountJobId,{id:randomUUID(),requestId:accountJobId,channel:slug,videoKey,thumbnailKey:thumbKey});
+ records.set('jobs/'+accountJobId,{tag:'job',value:{id:accountJobId,channel:slug,key:videoKey,thumbnailKey:thumbKey,created:new Date().toISOString(),targets:{}}});
+ const accountDeleted=await call('reward-accounts/'+encodeURIComponent(accountId),admin,undefined,undefined,{},'DELETE');
+ assert.equal(accountDeleted.code,200);
+ assert.deepEqual(accountDeleted.data,{deleted:true,id:accountId,deletedJobs:1,deletedUploads:1});
+ assert.equal(records.has('workers/'+accountId),false);
+ assert.equal(records.has('jobs/'+accountJobId),false);
+ assert.equal(uploadLogs.has(accountJobId),false);
+ assert.equal(objects.has(videoKey),false);
+ assert.equal(objects.has(thumbKey),false);
+ assert.equal(records.get('channels/'+slug).value.rewardAccountId,null);
+ assert.deepEqual(records.get('channels/'+slug).value.rewardAccountIds,{});
+ assert.equal((await call('reward-accounts/'+encodeURIComponent(accountId),admin,undefined,undefined,{},'DELETE')).code,404);
+ const channelJobId=randomUUID(),chVideoKey=slug+'/camp/b.mp4',chThumbKey=slug+'/camp/b.jpg';
+ objects.set(chVideoKey,{bytes:10});objects.set(chThumbKey,{bytes:5});
+ uploadLogs.set(channelJobId,{id:randomUUID(),requestId:channelJobId,channel:slug,videoKey:chVideoKey,thumbnailKey:chThumbKey});
+ records.set('jobs/'+channelJobId,{tag:'job',value:{id:channelJobId,channel:slug,key:chVideoKey,thumbnailKey:chThumbKey,created:new Date().toISOString(),targets:{}}});
+ const channelDeleted=await call('channels/'+slug,admin,undefined,undefined,{},'DELETE');
+ assert.equal(channelDeleted.code,200);
+ assert.deepEqual(channelDeleted.data,{deleted:true,slug,deletedJobs:1,deletedUploads:1});
+ assert.equal(records.has('jobs/'+channelJobId),false);
+ assert.equal(uploadLogs.has(channelJobId),false);
+ assert.equal(objects.has(chVideoKey),false);
+ assert.equal(objects.has(chThumbKey),false);
+ assert.equal((await call('channels/'+slug,admin,undefined,undefined,{},'DELETE')).code,404);
 });
 
 test('signed workers are account-scoped and lease protected',async()=>{
  const admin=process.env.ADMIN_TOKEN;
  process.env.HOME_WORKER_SECRET='s'.repeat(64);
  process.env.CLIPRELAY_SECRET='c'.repeat(64);
- const key={account:'owner-a'};
+ const key={account:'owner-a@gmail.com'};
  const instance=randomUUID();
  const timestamp=String(Date.now());
- const payload=workerPayload('POST','/api/v1/worker/heartbeat','owner-a',instance,JSON.stringify({instance,state:'idle'}));
+ const payload=workerPayload('POST','/api/v1/worker/heartbeat','owner-a@gmail.com',instance,JSON.stringify({instance,state:'idle'}));
  assert.equal((await call('worker/heartbeat',key,{instance,state:'idle'},undefined,{'x-cliprelay-timestamp':timestamp,'x-cliprelay-signature':webhookSignature(process.env.HOME_WORKER_SECRET,timestamp,payload)})).code,401,'Inbound webhook secret cannot authenticate callbacks');
  assert.equal((await call('worker/heartbeat',key,{instance,state:'idle'})).code,200);
- assert.equal((await call('overview',admin)).data.rewardAccounts.find(a=>a.id==='owner-a').worker.hasBrowserProfile,null);
+ assert.equal((await call('overview',admin)).data.rewardAccounts.find(a=>a.id==='owner-a@gmail.com').worker.hasBrowserProfile,null);
  assert.equal((await call('worker/heartbeat',key,{instance,state:'idle',hasBrowserProfile:false})).code,200);
- assert.equal((await call('overview',admin)).data.rewardAccounts.find(a=>a.id==='owner-a').worker.hasBrowserProfile,false);
+ assert.equal((await call('overview',admin)).data.rewardAccounts.find(a=>a.id==='owner-a@gmail.com').worker.hasBrowserProfile,false);
  assert.equal((await call('worker/heartbeat',key,{instance,state:'idle',hasBrowserProfile:true,tunnelUrl:'https://owner-a.trycloudflare.com'})).code,200);
- assert.equal(records.get('workers/owner-a').value.tunnelUrl,'https://owner-a.trycloudflare.com');
+ assert.equal(records.get('workers/owner-a@gmail.com').value.tunnelUrl,'https://owner-a.trycloudflare.com');
  assert.equal((await call('worker/heartbeat',key,{instance,tunnelUrl:'http://127.0.0.1'})).code,400);
- assert.equal(records.get('workers/owner-a').value.tunnelUrl,'https://owner-a.trycloudflare.com');
+ assert.equal(records.get('workers/owner-a@gmail.com').value.tunnelUrl,'https://owner-a.trycloudflare.com');
  assert.equal((await call('worker/heartbeat',key,{instance:randomUUID()})).code,409);
  assert.equal((await call('worker/check',key,{instance:randomUUID()})).code,200,'Connectivity checks do not claim the worker lease');
  assert.equal((await call('overview',key)).code,403);
  assert.equal((await call('videos',key,{channel:'owner-first'})).code,403);
  const overview=(await call('overview',admin)).data;
- assert.equal(overview.rewardAccounts.find(a=>a.id==='owner-a').worker.online,true);
- assert.equal(overview.rewardAccounts.find(a=>a.id==='owner-a').worker.hasBrowserProfile,true);
+ assert.equal(overview.rewardAccounts.find(a=>a.id==='owner-a@gmail.com').worker.online,true);
+ assert.equal(overview.rewardAccounts.find(a=>a.id==='owner-a@gmail.com').worker.hasBrowserProfile,true);
 
 
  const id=randomUUID();
- records.set('jobs/'+id,{tag:'worker-test',value:{id,channel:'owner-first',rewardAccountId:'owner-a',rewardPlatform:'contentrewards',created:new Date().toISOString(),campaignUrls:['https://contentrewards.com/c/campaigns/test'],targets:{youtube:{done:true,url:'https://youtube.com/watch?v=test'}}}});
+ records.set('jobs/'+id,{tag:'worker-test',value:{id,channel:'owner-first',rewardAccountId:'owner-a@gmail.com',rewardPlatform:'contentrewards',created:new Date().toISOString(),campaignUrls:['https://contentrewards.com/c/campaigns/test'],targets:{youtube:{done:true,url:'https://youtube.com/watch?v=test'}}}});
  assert.equal((await call('videos/'+id+'/publish/youtube',key,{})).code,403);
- const claimBody={step:'claim',rewardAccountId:'owner-a'};
+ const claimBody={step:'claim',rewardAccountId:'owner-a@gmail.com'};
  assert.equal((await call('videos/'+id+'/submission/youtube',key,claimBody)).code,409);
  assert.equal((await call('videos/'+id+'/submission/youtube',key,claimBody,undefined,{'x-worker-instance':instance})).code,200);
  assert.equal((await call('videos/'+id+'/submission/youtube',key,{step:'fail',error:'Campaign rejected the link'})).code,409);
  const failed=await call('videos/'+id+'/submission/youtube',key,{step:'fail',error:'Campaign rejected the link'},undefined,{'x-worker-instance':instance});
  assert.equal(failed.code,200);
  assert.equal(failed.data.targets.youtube.submissions[0].error,'Campaign rejected the link');
- assert.equal((await call('videos/'+id+'/submission/youtube',{account:'owner-b'},{step:'fail',error:'Wrong account'})).code,403);
- assert.equal((await call('videos/'+id,{account:'owner-b'})).code,403);
+ assert.equal((await call('videos/'+id+'/submission/youtube',{account:'owner-b@gmail.com'},{step:'fail',error:'Wrong account'})).code,403);
+ assert.equal((await call('videos/'+id,{account:'owner-b@gmail.com'})).code,403);
  assert.equal((await call('worker/heartbeat',key,{instance},undefined,{'x-cliprelay-signature':'0'.repeat(64)})).code,401);
  assert.equal((await call('worker/heartbeat',key,{instance},undefined,{'x-cliprelay-timestamp':'1000000000000'})).code,401);
  assert.equal((await call('worker/stop',key,{instance})).code,200);
- assert.equal((await call('overview',admin)).data.rewardAccounts.find(a=>a.id==='owner-a').worker.online,false);
+ assert.equal((await call('overview',admin)).data.rewardAccounts.find(a=>a.id==='owner-a@gmail.com').worker.online,false);
 });
 
 test('published targets dispatch links to the home webhook and allow retry after offline failure',async t=>{
  const admin=process.env.ADMIN_TOKEN,id=randomUUID();
  const url='https://www.youtube.com/watch?v=home-test';
- records.set('jobs/'+id,{tag:'dispatch-test',value:{id,channel:'owner-first',rewardAccountId:'owner-a',rewardPlatform:'contentrewards',created:new Date().toISOString(),campaignUrls:['https://contentrewards.com/c/campaigns/test'],targets:{youtube:{done:true,url}}}});
+ records.set('jobs/'+id,{tag:'dispatch-test',value:{id,channel:'owner-first',rewardAccountId:'owner-a@gmail.com',rewardPlatform:'contentrewards',created:new Date().toISOString(),campaignUrls:['https://contentrewards.com/c/campaigns/test'],targets:{youtube:{done:true,url}}}});
  process.env.HOME_WORKER_SECRET='h'.repeat(64);
- records.set('workers/owner-a',{tag:'dispatch-worker',value:{expires:Date.now()+90000,lastSeen:new Date().toISOString(),tunnelUrl:'https://home.trycloudflare.com'}});
+ records.set('workers/owner-a@gmail.com',{tag:'dispatch-worker',value:{expires:Date.now()+90000,lastSeen:new Date().toISOString(),tunnelUrl:'https://home.trycloudflare.com'}});
  let online=false,calls=0;
  t.mock.method(globalThis,'fetch',async(endpoint,options)=>{
    if(endpoint.href==='https://home.trycloudflare.com/home-worker/ready'){
@@ -564,13 +668,13 @@ test('published targets dispatch links to the home webhook and allow retry after
   assert.equal(retry.data.targets.youtube.homeDelivery.accepted,true);
   assert.equal((await call('videos/'+id+'/publish/youtube',admin,{})).code,409);
   assert.equal(calls,1,'Acknowledged delivery is not sent again by a publish retry');
- }finally{records.delete('workers/owner-a');delete process.env.HOME_WORKER_SECRET;}
+ }finally{records.delete('workers/owner-a@gmail.com');delete process.env.HOME_WORKER_SECRET;}
 });
 
 
 test('video and thumbnail uploads retain a database log and verify both R2 objects',async()=>{
  const admin=process.env.ADMIN_TOKEN;
- await call('channels',admin,{slug:'upload-test',name:'Upload Test',instagram:'token',instagramId:'125',rewardAccountId:'test-account',campaigns:[{name:'Summer Campaign',url:'https://contentrewards.com/c/campaigns/summer'}]});
+ await call('channels',admin,{slug:'upload-test',name:'Upload Test',instagram:'token',instagramId:'125',rewardAccountId:'test-account@gmail.com',campaigns:[{name:'Summer Campaign',url:'https://contentrewards.com/c/campaigns/summer'}]});
  const key=(await call('channels/upload-test/key',admin,{})).data.key;
  const id=randomUUID(),payload={channel:'upload-test',title:'Clip',caption:'Caption text',hookText:'Watch this moment',description:'A description of the clip.',instagramDescription:'Instagram caption',youtubeDescription:'YouTube description',campaignName:'Summer Campaign',videoFileName:'clip.mp4',thumbnailFileName:'cover.jpg',platforms:['instagram']};
  const created=await call('videos',key,payload,id);
@@ -641,12 +745,12 @@ test('publishing uses each platform description and preserves caption fallback',
 
 test('unpublished jobs follow channel campaign URL edits while published history stays put',async()=>{
  const admin=process.env.ADMIN_TOKEN,channel='named-campaigns';
- const accountId='named-campaign-account';
+ const accountId='named-campaign-account@gmail.com';
  records.set('rewardAccounts/'+accountId,{tag:'account',value:{id:accountId,name:'Named campaign account',platform:'contentrewards'}});
  const first={name:'Summer Launch',url:'https://contentrewards.com/c/campaigns/summer'};
  const second={name:'Winter Launch',url:'https://contentrewards.com/c/campaigns/winter'};
  const created=await call('channels',admin,{slug:channel,name:'Named',instagram:'token',instagramId:'126',rewardAccountId:accountId,campaigns:[first,second]});
- assert.equal(created.code,200);assert.deepEqual(created.data.campaigns,[first,second]);
+ assert.equal(created.code,200);assert.deepEqual(created.data.campaigns,[{...first,platform:'contentrewards'},{...second,platform:'contentrewards'}]);
  const payload={channel,title:'Named clip',campaignName:'summer launch',caption:'Caption',hookText:'Hook',description:'Desc',instagramDescription:'Insta',youtubeDescription:'YT',videoFileName:'clip.mp4',thumbnailFileName:'cover.jpg'};
  const id=randomUUID(),job=await call('videos',admin,payload,id);
  assert.equal(job.code,200);assert.equal(job.data.campaignUrl,first.url);
@@ -765,7 +869,7 @@ test('cron publisher keeps matching campaign names separate across channels',asy
 
 test('cron publishes each connected platform for every channel even after one platform posted today',async t=>{
  const admin=process.env.ADMIN_TOKEN;
- const accountId='shared-'+randomUUID();
+ const accountId='shared-'+randomUUID()+'@gmail.com';
  await call('reward-accounts',admin,{id:accountId,name:'Shared reward account'});
  const ids=[];
  for(const channel of ['all-platforms-a','all-platforms-b']){
@@ -790,7 +894,7 @@ test('cron publishes each connected platform for every channel even after one pl
 test('POST /api/v1/videos requires seven fields without internal metadata',async()=>{
  const admin=process.env.ADMIN_TOKEN;
  const channel='req-fields-test';
- await call('channels',admin,{slug:channel,name:'Req Test',rewardAccountId:'test-account',instagram:'token',instagramId:'130',campaigns:[{name:'Main Camp',url:'https://contentrewards.com/c/campaigns/main'}]});
+ await call('channels',admin,{slug:channel,name:'Req Test',rewardAccountId:'test-account@gmail.com',instagram:'token',instagramId:'130',campaigns:[{name:'Main Camp',url:'https://contentrewards.com/c/campaigns/main'}]});
  const valid={
    channel,
    title:'Valid Title',
@@ -879,4 +983,28 @@ test('cron cleanup deletes published and orphaned R2 objects uploaded before one
  assert.deepEqual(run.data.errors,[]);
  for(const k of [pubOldVideo,pubOldThumb,orphanVideo,orphanThumb])assert.equal(objects.has(k),false);
  for(const k of [pubEdgeVideo,pubEdgeThumb,partialVideo,partialThumb,leasedVideo,noTargetsVideo])assert.equal(objects.has(k),true);
+});
+
+test('channels detect Content Rewards and Vyro platforms from campaign URLs',async()=>{
+ const admin=process.env.ADMIN_TOKEN;
+ const crUrl='https://contentrewards.com/c/campaigns/multi-cr';
+ const vyroUrl='https://app.vyro.com/campaigns/multi-vyro';
+ const created=await call('channels',admin,{
+  slug:'multi-platform-campaigns',
+  name:'Multi Platform',
+  campaigns:[
+   {name:'CR Campaign',url:crUrl},
+   {name:'Vyro Campaign',url:vyroUrl+'/'}
+  ]
+ });
+ assert.equal(created.code,200);
+ assert.deepEqual(created.data.campaigns.map(({name,url,platform})=>({name,url,platform})),[
+  {name:'CR Campaign',url:crUrl,platform:'contentrewards'},
+  {name:'Vyro Campaign',url:vyroUrl,platform:'vyro'}
+ ]);
+ const unsupported=await call('channels/multi-platform-campaigns',admin,{
+  campaigns:[{name:'Bad URL',url:'https://example.com/campaigns/123'}]
+ });
+ assert.equal(unsupported.code,400);
+ assert.match(unsupported.data.error,/Content Rewards or Vyro campaign URL/);
 });

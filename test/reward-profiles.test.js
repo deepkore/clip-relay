@@ -10,19 +10,20 @@ test('profile detection requires saved browser preferences for the specific acco
  const previous=process.env.CONTENT_REWARDS_PROFILES_DIR;
  process.env.CONTENT_REWARDS_PROFILES_DIR=directory;
  try{
-  assert.equal(await hasBrowserProfile('account-a'),false);
-  await mkdir(join(profilePath('account-a'),'Default'),{recursive:true});
-  assert.equal(await hasBrowserProfile('account-a'),false);
-  await writeFile(join(profilePath('account-a'),'Default','Preferences'),'{}');
-  assert.equal(await hasBrowserProfile('account-a'),true);
-  assert.equal(await hasBrowserProfile('account-b'),false);
+  assert.equal(await hasBrowserProfile('account-a@gmail.com'),false);
+  await mkdir(join(profilePath('account-a@gmail.com'),'Default'),{recursive:true});
+  assert.equal(await hasBrowserProfile('account-a@gmail.com'),false);
+  await writeFile(join(profilePath('account-a@gmail.com'),'Default','Preferences'),'{}');
+  assert.equal(await hasBrowserProfile('account-a@gmail.com'),true);
+  assert.equal(await hasBrowserProfile('account-b@gmail.com'),false);
  }finally{
   if(previous===undefined)delete process.env.CONTENT_REWARDS_PROFILES_DIR;else process.env.CONTENT_REWARDS_PROFILES_DIR=previous;
   await rm(directory,{recursive:true,force:true});
  }
 });
 test('reward accounts have isolated profiles and cannot escape their profile directory',()=>{
- assert.notEqual(profilePath('account-a'),profilePath('account-b'));
- assert.equal(profilePath('account-a'),profilePath('account-a'));
- for(const id of [undefined,'../account-a','a/b','C:\\profile'])assert.throws(()=>profilePath(id));
+ assert.notEqual(profilePath('creator@gmail.com'),profilePath('other@gmail.com'));
+ assert.ok(profilePath('creator@gmail.com').endsWith('creator@gmail.com'));
+ assert.equal(profilePath('creator@gmail.com'),profilePath('creator@gmail.com'));
+ for(const id of [undefined,'account-a','creator@example.com','@gmail.com','a..b@gmail.com','../account-a@gmail.com','a/b@gmail.com','C:\\profile'])assert.throws(()=>profilePath(id));
 });
