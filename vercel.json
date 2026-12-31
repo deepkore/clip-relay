@@ -1,6 +1,6 @@
 {
-  "framework": null,
-  "outputDirectory": "public",
+  "framework": "vite",
+  "outputDirectory": "dist",
   "functions": {
     "api/relay.js": {
       "maxDuration": 60
@@ -30,6 +30,10 @@
     {
       "source": "/api/v1/:path*",
       "destination": "/api/relay?route=:path*"
+    },
+    {
+      "source": "/((?!api/|assets/).*)",
+      "destination": "/index.html"
     }
   ],
   "headers": [

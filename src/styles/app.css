@@ -1,0 +1,131 @@
+@import "tailwindcss";
+
+@layer base {
+  body {
+    margin: 0;
+    font-family: Inter, "Segoe UI", Arial, sans-serif;
+    background: #f7f7fa;
+    color: #23232e;
+  }
+
+  button,
+  a {
+    touch-action: manipulation;
+  }
+
+  button {
+    cursor: pointer;
+  }
+
+  button:disabled {
+    opacity: 0.55;
+    cursor: wait;
+  }
+
+  :focus-visible {
+    outline: 3px solid #ac96ed;
+    outline-offset: 2px;
+  }
+}
+
+.brandmark::before,
+.brandmark::after {
+  content: "";
+  position: absolute;
+  width: 8px;
+  height: 16px;
+  border-radius: 2px;
+  transform: skewX(-24deg);
+  background: white;
+  left: 9px;
+  top: 7px;
+}
+
+.brandmark::after {
+  left: 18px;
+  top: 11px;
+  height: 13px;
+  background: #dbd2ff;
+}
+
+.mode-dot::before {
+  content: "";
+  display: inline-block;
+  background: #9474db;
+  width: 6px;
+  height: 6px;
+  margin-right: 6px;
+  border-radius: 50%;
+}
+
+.profile-dot::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.flow-bg {
+  background:
+    radial-gradient(ellipse at 50% 105%, #463586 0, transparent 55%),
+    radial-gradient(#ffffff18 0.8px, transparent 1px),
+    #242237;
+  background-size: auto, 15px 15px, auto;
+}
+
+.route text {
+  font: 600 13px "Segoe UI", sans-serif;
+  fill: #eeeafc;
+}
+
+.route .mini {
+  font: 10px Consolas, monospace;
+  fill: #c4bcd6;
+}
+
+dialog::backdrop {
+  background: #17132088;
+}
+
+dialog.offcanvas {
+  animation: drawer-in 0.2s ease-out;
+}
+
+dialog.offcanvas::backdrop {
+  background: #101018a6;
+}
+
+@keyframes drawer-in {
+  from {
+    transform: translateX(100%);
+  }
+  to {
+    transform: translateX(0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  dialog.offcanvas {
+    animation: none;
+  }
+}
+
+.publish-popover,
+.status-popover {
+  position-area: bottom;
+}
+
+#toast[popover] {
+  inset: auto 20px 18px auto;
+  margin: 0;
+  border: 0;
+  max-width: calc(100vw - 40px);
+  pointer-events: none;
+}
+
+.account-actions-menu[popover] {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+}
