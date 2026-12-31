@@ -8,6 +8,8 @@
   },
   "scripts": {
     "dev": "node --env-file-if-exists=.env dev.js",
+    "build": "vite build",
+    "preview": "vite preview",
     "test": "node --experimental-test-module-mocks --test",
     "db:setup": "node --env-file=.env scripts/setup-database.js",
     "db:check": "node --env-file=.env scripts/check-entity-migration.js",
@@ -20,9 +22,15 @@
     "google-auth-library": "^11.3.4",
     "googleapis": "^190.0.0",
     "mp4box": "^2.5.0",
-    "pg": "^8.23.1"
+    "pg": "^8.23.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
   },
   "devDependencies": {
-    "playwright": "^1.65.0"
+    "@tailwindcss/vite": "^4.3.5",
+    "@vitejs/plugin-react": "^6.4.0",
+    "playwright": "^1.65.0",
+    "tailwindcss": "^4.3.5",
+    "vite": "^8.4.6"
   }
 }

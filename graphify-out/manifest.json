@@ -6,9 +6,9 @@
     "semantic_hash": ""
   },
   "dev.js": {
-    "mtime": 1795765624.0894785,
-    "seen": 1795765692.2585309,
-    "ast_hash": "13e2613d81001ecae9c911daafb61a18",
+    "mtime": 1798715529.274306,
+    "seen": 1798715610.250584,
+    "ast_hash": "de5ab18cd2000e6f5323ed80cbddd99e",
     "semantic_hash": ""
   },
   "examples/post-video.js": {
@@ -120,27 +120,9 @@
     "semantic_hash": ""
   },
   "package.json": {
-    "mtime": 1798712891.9154837,
-    "seen": 1798714905.6416676,
-    "ast_hash": "226213455cbab3c9c5e3c2c511ec5054",
-    "semantic_hash": ""
-  },
-  "public/app.js": {
-    "mtime": 1798714844.466748,
-    "seen": 1798714905.6416721,
-    "ast_hash": "6a3df3f80596c9b3a40e5c12432a1f16",
-    "semantic_hash": ""
-  },
-  "public/oauth-complete.js": {
-    "mtime": 1797624345.2435045,
-    "seen": 1797624393.5609043,
-    "ast_hash": "a11c16836b50d5d90f5d73c0557bfe52",
-    "semantic_hash": ""
-  },
-  "public/publishing.js": {
-    "mtime": 1795272215.989198,
-    "seen": 1795297246.4858994,
-    "ast_hash": "39893036f52064f6c1b104416046ec96",
+    "mtime": 1798715643.0519276,
+    "seen": 1798715808.5974357,
+    "ast_hash": "4bc1302fec6d03a973374bfc42f9f682",
     "semantic_hash": ""
   },
   "scripts/setup-database.js": {
@@ -162,9 +144,9 @@
     "semantic_hash": ""
   },
   "test/publishing.test.js": {
-    "mtime": 1795272165.4969838,
-    "seen": 1795272186.2237365,
-    "ast_hash": "401479a2e01478e22a5348d5a76bdbb3",
+    "mtime": 1798715469.0187738,
+    "seen": 1798715504.6519935,
+    "ast_hash": "2c2dbfb12fac0c5d2bc03b3911745880",
     "semantic_hash": ""
   },
   "test/relay.test.js": {
@@ -198,9 +180,9 @@
     "semantic_hash": ""
   },
   "vercel.json": {
-    "mtime": 1798015719.9635732,
-    "seen": 1798015804.558543,
-    "ast_hash": "8e0a91a20635f2f13f6af9353ed3f6d6",
+    "mtime": 1798715235.0589447,
+    "seen": 1798715504.652005,
+    "ast_hash": "7c6f116719370eea5626340a4327379d",
     "semantic_hash": ""
   },
   ".codex/hooks.json": {
@@ -227,40 +209,10 @@
     "ast_hash": "2e311f000f18a63ef9297c85635b5583",
     "semantic_hash": ""
   },
-  "public/index.html": {
-    "mtime": 1798712966.9557886,
-    "seen": 1798714905.6418004,
-    "ast_hash": "9717e81c26b24f3eeedbf64a9ad685f3",
-    "semantic_hash": ""
-  },
-  "public/oauth-complete.html": {
-    "mtime": 1795001152.7151678,
-    "seen": 1795193739.7243881,
-    "ast_hash": "1e637d6dfe6c0adfffbc70111176b034",
-    "semantic_hash": ""
-  },
   "API_DOCUMENTATION.md": {
     "mtime": 1798712891.8572977,
     "seen": 1798714905.6417797,
     "ast_hash": "5f938a68957adb4ce8b1563b0eb6c334",
-    "semantic_hash": ""
-  },
-  "public/data-deletion.html": {
-    "mtime": 1795765604.445255,
-    "seen": 1795765692.2586162,
-    "ast_hash": "6b46d7f6112eee87e15b03b9ba00b0ea",
-    "semantic_hash": ""
-  },
-  "public/privacy.html": {
-    "mtime": 1795765603.6389327,
-    "seen": 1795765692.2586224,
-    "ast_hash": "29bad96c1c7aefd55c4116a426850522",
-    "semantic_hash": ""
-  },
-  "public/terms.html": {
-    "mtime": 1795765604.057671,
-    "seen": 1795765692.2586253,
-    "ast_hash": "a3500153f4578d00e4b0800a5077cabc",
     "semantic_hash": ""
   },
   "lib/channel-logo.js": {
@@ -371,10 +323,154 @@
     "ast_hash": "0b835478012aabfd3863a932b8d1be4e",
     "semantic_hash": ""
   },
+  "src/App.jsx": {
+    "mtime": 1798715767.91335,
+    "seen": 1798715808.5974512,
+    "ast_hash": "ccfbbdeb2d87f010ed25a807957c1a99",
+    "semantic_hash": ""
+  },
+  "src/components/AccountChannelsDrawer.jsx": {
+    "mtime": 1798715765.461017,
+    "seen": 1798715808.5974529,
+    "ast_hash": "0e3b25b6a35519b64e1260cd2b648c23",
+    "semantic_hash": ""
+  },
+  "src/components/ActivityPage.jsx": {
+    "mtime": 1798715708.3156266,
+    "seen": 1798715808.5974545,
+    "ast_hash": "640ab9e463eb14a8d0e286840a063660",
+    "semantic_hash": ""
+  },
+  "src/components/ActivityTable.jsx": {
+    "mtime": 1798715708.0419486,
+    "seen": 1798715808.5974565,
+    "ast_hash": "0dfd23d7b66a794db0486ab8bef4f6d3",
+    "semantic_hash": ""
+  },
+  "src/components/ApiGuidePage.jsx": {
+    "mtime": 1798715708.8972485,
+    "seen": 1798715808.5974581,
+    "ast_hash": "36adb4a8c244f304857f40a8bf21f009",
+    "semantic_hash": ""
+  },
+  "src/components/ChannelEditDrawer.jsx": {
+    "mtime": 1798715765.7439196,
+    "seen": 1798715808.59746,
+    "ast_hash": "c8a13381c66477f29dde4d05b969a188",
+    "semantic_hash": ""
+  },
+  "src/components/Header.jsx": {
+    "mtime": 1798715706.985004,
+    "seen": 1798715808.5974615,
+    "ast_hash": "8ae5c468293f29a33291a52a178c30ad",
+    "semantic_hash": ""
+  },
+  "src/components/Icons.jsx": {
+    "mtime": 1798715706.3566902,
+    "seen": 1798715808.5974634,
+    "ast_hash": "d36566eaaae604d2f0581a800dd63e48",
+    "semantic_hash": ""
+  },
+  "src/components/KeyModal.jsx": {
+    "mtime": 1798715765.9679053,
+    "seen": 1798715808.597465,
+    "ast_hash": "39b8ace98dae3c5ad8aad83786ffe7e1",
+    "semantic_hash": ""
+  },
+  "src/components/Modals.jsx": {
+    "mtime": 1798715766.2919886,
+    "seen": 1798715808.5974674,
+    "ast_hash": "12e382adba54dc04742ce4967faec6a9",
+    "semantic_hash": ""
+  },
+  "src/components/OverviewPage.jsx": {
+    "mtime": 1798715707.7167168,
+    "seen": 1798715808.597469,
+    "ast_hash": "e8742dbd72b720d2e150463c98ddfed5",
+    "semantic_hash": ""
+  },
+  "src/components/RewardsPage.jsx": {
+    "mtime": 1798715765.2014706,
+    "seen": 1798715808.5974708,
+    "ast_hash": "063a765cac5ae4221cb24e6b26a71c33",
+    "semantic_hash": ""
+  },
+  "src/components/SchedulesPage.jsx": {
+    "mtime": 1798715708.5918164,
+    "seen": 1798715808.5974722,
+    "ast_hash": "f5c74270252578be63c90904e12135bd",
+    "semantic_hash": ""
+  },
+  "src/components/Sidebar.jsx": {
+    "mtime": 1798715706.682458,
+    "seen": 1798715808.5974743,
+    "ast_hash": "8e13a1c52b3f9607a62f8c3bacc88431",
+    "semantic_hash": ""
+  },
+  "src/components/StatusBadge.jsx": {
+    "mtime": 1798715707.4801717,
+    "seen": 1798715808.5974758,
+    "ast_hash": "753ad1bd18c794a10ca344f85d202982",
+    "semantic_hash": ""
+  },
+  "src/components/Toast.jsx": {
+    "mtime": 1798715707.2339792,
+    "seen": 1798715808.5974774,
+    "ast_hash": "d471e7b765682ae75e5947e57a66ef5d",
+    "semantic_hash": ""
+  },
+  "src/lib/api.js": {
+    "mtime": 1798715365.2793708,
+    "seen": 1798715504.6519759,
+    "ast_hash": "c442acb2d8ce3c22faaa82fa135d6a80",
+    "semantic_hash": ""
+  },
+  "src/lib/publishing.js": {
+    "mtime": 1798715365.0364273,
+    "seen": 1798715504.6519775,
+    "ast_hash": "39893036f52064f6c1b104416046ec96",
+    "semantic_hash": ""
+  },
+  "src/main.jsx": {
+    "mtime": 1798715461.7879004,
+    "seen": 1798715504.651979,
+    "ast_hash": "4efd3ffc9c934e88578191f5778a6055",
+    "semantic_hash": ""
+  },
+  "src/pages/LegalPages.jsx": {
+    "mtime": 1798715766.93233,
+    "seen": 1798715808.5974867,
+    "ast_hash": "a5b2c66f36d9451f83a5d70fe95bfe4a",
+    "semantic_hash": ""
+  },
+  "src/pages/OAuthCompletePage.jsx": {
+    "mtime": 1798715856.3552449,
+    "seen": 1798715927.627186,
+    "ast_hash": "72aadcc392c95b70ba54869a25248759",
+    "semantic_hash": ""
+  },
+  "vite.config.js": {
+    "mtime": 1798715833.4755998,
+    "seen": 1798715839.3726606,
+    "ast_hash": "da1a9db8599c68dfb90d23c45c67cbdb",
+    "semantic_hash": ""
+  },
+  "index.html": {
+    "mtime": 1798715564.0892208,
+    "seen": 1798715610.2507644,
+    "ast_hash": "599cb8739bd3659212ee171cca169e7d",
+    "semantic_hash": ""
+  },
+  "src/lib/ui.js": {
+    "mtime": 1798715656.8381588,
+    "seen": 1798715808.597483,
+    "ast_hash": "68684bf8f407718a0c11204064207989",
+    "semantic_hash": ""
+  },
   "package-lock.json": {
-    "mtime": 1795179004.6045096,
-    "seen": 1795193739.724391,
-    "ast_hash": "1ca68479590432df711bfbbb27911dae",
+    "mtime": 1798715643.0892332,
+    "seen": 1798715808.5975266,
+    "ast_hash": "c451ce594142990e818dfbc3fdd8b69c",
     "semantic_hash": ""
   }
 }

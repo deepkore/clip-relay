@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {createPublisher} from '../public/publishing.js';
+import {createPublisher} from '../src/lib/publishing.js';
 
 const job=status=>({id:'existing-job',targets:{youtube:{status}}});
 test('one Continue action runs session creation and every chunk without duplicate loops',async()=>{
