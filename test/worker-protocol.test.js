@@ -5,7 +5,7 @@ import * as worker from '../home-worker/lib/protocol.js';
 
 test('standalone worker signatures bind method, path, account, instance and body',()=>{
  const secret='s'.repeat(64),timestamp=String(Date.now());
- const fields=['POST','/api/v1/worker/heartbeat','creator-a','instance','{"state":"idle"}'];
+ const fields=['POST','/api/v1/worker/heartbeat','creator-a@gmail.com','instance','{"state":"idle"}'];
  const payload=worker.workerPayload(...fields);
  const signature=worker.webhookSignature(secret,timestamp,payload);
  assert.equal(server.verifyWebhook(secret,timestamp,server.workerPayload(...fields),signature),true);

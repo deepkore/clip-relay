@@ -1,13 +1,12 @@
 {
-  "0": "fail",
-  "1": "fail",
+  "0": "channel-logo.js",
   "2": "app.js",
-  "3": "home-worker.js",
+  "3": "fail",
   "4": "package.json",
   "5": "relay.test.js",
-  "6": "relay.js",
+  "6": "fail",
   "7": "database.js",
-  "9": "reward-profiles.test.js",
+  "8": "auth.js",
   "10": "vercel.json",
   "11": "oauth-complete.js"
 }

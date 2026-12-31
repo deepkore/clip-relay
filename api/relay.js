@@ -9,7 +9,7 @@ import {finishInstagram} from '../lib/instagram-oauth.js';
 import {resolveJobCampaign} from '../lib/campaigns.js';
 import {hash,same,uuid,publicChannel,publicJob} from '../lib/relay/shared.js';
 import {cronRoute} from '../lib/relay/cron.js';
-import {rewardAccountRoute,channelRoute} from '../lib/relay/admin.js';
+import {rewardAccountRoute,deleteRewardAccountRoute,channelRoute,deleteChannelRoute} from '../lib/relay/admin.js';
 import {createVideo,videoRoute} from '../lib/relay/videos.js';
 
 async function run(req,res){
@@ -112,9 +112,17 @@ async function run(req,res){
     restricted();
     return rewardAccountRoute({id,action,body});
   }
+  if(group==='reward-accounts' && method==='DELETE' && id && !action){
+    restricted();
+    return deleteRewardAccountRoute({id});
+  }
   if(group==='channels' && method==='POST'){
     restricted();
     return channelRoute({id,action,body,res});
+  }
+  if(group==='channels' && method==='DELETE' && id && !action){
+    restricted();
+    return deleteChannelRoute({id});
   }
   if(group==='videos' && !id && method==='POST')return createVideo({req,body,scope});
   if(group==='videos' && uuid.test(id || ''))return videoRoute({req,id,action,platform,method,body,scope,workerAccount,restricted});
