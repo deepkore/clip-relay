@@ -1,7 +1,7 @@
 # Graph Report - ClippingPostingSoftware  (2026-12-31)
 
 ## Corpus Check
-- 52 files · ~25,785 words
+- 52 files · ~25,895 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 5 file(s) not represented in the graph (top: .css 2, .graphify-bak 1, .example 1)
 
@@ -11,7 +11,7 @@
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `8541aa77`
+- Built from commit: `9e253963`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -42,10 +42,10 @@
 ## Surprising Connections (you probably didn't know these)
 - `run()` --indirect_call--> `publicWorkerAccount()`  [INFERRED]
   api/relay.js → lib/home-worker.js
-- `run()` --calls--> `workerRequest()`  [EXTRACTED]
-  api/relay.js → lib/home-worker.js
 - `run()` --calls--> `finishInstagram()`  [EXTRACTED]
   api/relay.js → lib/instagram-oauth.js
+- `run()` --calls--> `workerRequest()`  [EXTRACTED]
+  api/relay.js → lib/home-worker.js
 - `run()` --calls--> `channelRoute()`  [EXTRACTED]
   api/relay.js → lib/relay/admin.js
 - `run()` --calls--> `deleteChannelRoute()`  [EXTRACTED]

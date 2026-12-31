@@ -343,6 +343,25 @@ document.addEventListener('click',async e=>{
   }
   msg(rewardKind(a.loginPlatform)+' login command copied');return;
  }
+ if(a.copySlug){
+  const slug=a.copySlug;
+  try{await navigator.clipboard.writeText(slug);}
+  catch{
+   const input=document.createElement('textarea');input.value=slug;input.style.position='fixed';input.style.opacity='0';document.body.append(input);input.select();
+   const copied=document.execCommand('copy');input.remove();
+   if(!copied)throw Error('Could not copy the channel slug. Allow clipboard access and try again.');
+  }
+  const statusRegion=b.parentElement?.querySelector('[data-copy-status]');
+  b.classList.add('copied');
+  if(statusRegion)statusRegion.textContent='Channel slug copied to clipboard';
+  clearTimeout(copyTimers.get(b));
+  copyTimers.set(b,setTimeout(()=>{
+   b.classList.remove('copied');
+   if(statusRegion)statusRegion.textContent='';
+  },2000));
+  msg('Channel slug copied');
+  return;
+ }
  if('copyReviewLink'in a){
   const input=$('#reviewClipLink');
   try{await navigator.clipboard.writeText(input.value);msg('Clip link copied');}
@@ -520,10 +539,11 @@ function channelEntryCard(c,i){
  const igLabel=c.instagramTitle || (c.instagram?'Connected':'Not connected');
  const campaignCount=(c.campaigns || c.campaignUrls)?.length || 0;
  return '<div class="channel-entry-card" data-channel-card="'+esc(c.slug)+'">'+
-  '<button type="button" class="channel-entry" data-account-channel="'+esc(c.slug)+'">'+
+  '<div class="channel-entry">'+
+   '<button type="button" class="channel-entry-open" data-account-channel="'+esc(c.slug)+'" aria-label="Open '+esc(c.name)+'"></button>'+
    '<div class="channel-entry-top">'+
     logoHtml(c,i)+
-    '<div class="channel-entry-title"><strong>'+esc(c.name)+'</strong><span class="mono">/'+esc(c.slug)+'/</span></div>'+
+    '<div class="channel-entry-title"><strong>'+esc(c.name)+'</strong><div class="channel-slug-row"><span class="mono">/'+esc(c.slug)+'/</span><button type="button" class="slug-copy-btn" data-copy-slug="'+esc(c.slug)+'" aria-label="Copy channel slug '+esc(c.slug)+'" title="Copy slug"><svg class="icon-copy" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg><svg class="icon-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"></polyline></svg></button><span class="sr-only" data-copy-status aria-live="polite"></span></div></div>'+
     '<span class="arrow" aria-hidden="true">↗</span>'+
    '</div>'+
    '<div class="channel-entry-meta">'+
@@ -531,7 +551,7 @@ function channelEntryCard(c,i){
     '<span class="pill'+(c.instagram?'':' pill-muted')+'">'+icon('instagram','ig')+' '+esc(igLabel)+'</span>'+
     (campaignCount?'<span class="pill">'+campaignCount+' campaign'+(campaignCount===1?'':'s')+'</span>':'')+
    '</div>'+
-  '</button>'+
+  '</div>'+
   '<div class="channel-entry-key" data-channel-key-row="'+esc(c.slug)+'">'+
    '<div class="channel-key-label">'+icon('API keys')+'<span>Agent API key</span>'+keyStatusBadge(c.agentKey)+'</div>'+
    agentKeyButtons(c)+

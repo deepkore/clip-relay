@@ -92,12 +92,25 @@ dialog.offcanvas .dialoghead h2{overflow-wrap:anywhere}
 .account-actions-menu button.danger-item:hover:not(:disabled),.account-actions-menu button.danger-item:focus-visible{background:#fdecef;color:#8e1e32}
 .channel-entry-card{border:1px solid #ddd7ea;border-radius:12px;background:#fff;overflow:hidden;transition:border-color .15s ease,box-shadow .15s ease}
 .channel-entry-card:hover{border-color:#b49bff;box-shadow:0 6px 20px #2a1c520d}
-.channel-entry-card .channel-entry{border:0;border-radius:0;padding:18px 20px 14px;gap:14px}
+.channel-entry-card .channel-entry{position:relative;border:0;border-radius:0;padding:18px 20px 14px;gap:14px}
+.channel-entry-open{position:absolute;inset:0;width:100%;height:100%;padding:0;border:0;border-radius:0;background:transparent;cursor:pointer;z-index:0}
+.channel-entry-open:focus-visible{outline:2px solid #b49bff;outline-offset:-3px}
+.channel-entry-top,.channel-entry-meta{position:relative;z-index:1;pointer-events:none}
 .channel-entry-top{display:flex;align-items:center;gap:12px}
 .channel-entry-top .logo img,.channel-drawer-identity .logo img,.key-channel-preview .logo img{object-fit:cover}
 .channel-entry-title{min-width:0;display:grid;gap:2px}
 .channel-entry-title strong{font-size:16px;letter-spacing:-.3px;color:#23232e;overflow-wrap:anywhere}
 .channel-entry-title .mono{font-size:12px;color:#7e7889}
+.channel-slug-row{display:inline-flex;align-items:center;gap:4px;min-width:0;max-width:100%;justify-self:start}
+.channel-slug-row .mono{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.slug-copy-btn{position:relative;z-index:2;pointer-events:auto;display:inline-grid;place-items:center;width:24px;height:24px;padding:0;border:1px solid transparent;border-radius:6px;background:transparent;color:#7e7889;flex:none;transition:background-color .15s ease,color .15s ease,border-color .15s ease}
+.slug-copy-btn:hover{background:#ece6fb;border-color:#d8ccf5;color:#5b38bf}
+.slug-copy-btn:focus-visible{outline:2px solid #b49bff;outline-offset:1px}
+.slug-copy-btn.copied{background:#e5f5ef;border-color:#b8dfcd;color:#236e56}
+.slug-copy-btn svg{width:13px;height:13px}
+.slug-copy-btn .icon-check{display:none}
+.slug-copy-btn.copied .icon-copy{display:none}
+.slug-copy-btn.copied .icon-check{display:block}
 .channel-entry-meta{display:flex;flex-wrap:wrap;gap:6px}
 .pill-muted{opacity:.65}
 .channel-entry-key{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;padding:12px 20px;border-top:1px solid #efedf3;background:#faf9fd}
