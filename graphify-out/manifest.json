@@ -1,8 +1,8 @@
 {
   "api/relay.js": {
-    "mtime": 1798015720.7216055,
-    "seen": 1798015804.5584486,
-    "ast_hash": "6f8e4e8f81696e9db32b9f326f95ada5",
+    "mtime": 1798705548.9016461,
+    "seen": 1798705816.479962,
+    "ast_hash": "28b5c90cb96b75ee55beef16436baec4",
     "semantic_hash": ""
   },
   "dev.js": {
@@ -24,9 +24,9 @@
     "semantic_hash": "0aa7f12178975d02acd233b3166cab1c"
   },
   "lib/campaigns.js": {
-    "mtime": 1797689480.857886,
-    "seen": 1797689538.3855674,
-    "ast_hash": "da88f96dfaff06982898f89956bd9b88",
+    "mtime": 1798708809.3119235,
+    "seen": 1798708831.3370914,
+    "ast_hash": "37b4116097a833a1a0ee5525e062a127",
     "semantic_hash": ""
   },
   "lib/content-rewards.js": {
@@ -36,9 +36,9 @@
     "semantic_hash": ""
   },
   "lib/database.js": {
-    "mtime": 1798641625.1595984,
-    "seen": 1798641676.7162228,
-    "ast_hash": "a8214b52cbb7ea73ddd35eae3247b77f",
+    "mtime": 1798706285.81777,
+    "seen": 1798706321.5175278,
+    "ast_hash": "172b94d5116832e56017a78b0be5e894",
     "semantic_hash": ""
   },
   "lib/encryption.js": {
@@ -60,9 +60,9 @@
     "semantic_hash": ""
   },
   "lib/home-worker.js": {
-    "mtime": 1798109151.8820722,
-    "seen": 1798109207.8089478,
-    "ast_hash": "d6b684541ac1faf37592c117d36bb7a0",
+    "mtime": 1798704968.0013468,
+    "seen": 1798705021.303471,
+    "ast_hash": "aae4a082e4c5b2f6608f733b791fc752",
     "semantic_hash": ""
   },
   "lib/instagram-oauth.js": {
@@ -78,9 +78,9 @@
     "semantic_hash": ""
   },
   "lib/reward-accounts.js": {
-    "mtime": 1798641509.678041,
-    "seen": 1798641676.7162693,
-    "ast_hash": "9058f80410f1fd47cc0566916e638821",
+    "mtime": 1798704967.8080294,
+    "seen": 1798705021.3034868,
+    "ast_hash": "55f50aac426288d498e43873fb482040",
     "semantic_hash": ""
   },
   "lib/shorts.js": {
@@ -90,9 +90,9 @@
     "semantic_hash": "f719e8876f17a52edc9d6c11cc4ad05e"
   },
   "lib/storage.js": {
-    "mtime": 1798015720.4775019,
-    "seen": 1798015804.558498,
-    "ast_hash": "9d8dd2a55ebf21936499bd2f556515e9",
+    "mtime": 1798705391.2804399,
+    "seen": 1798705443.1312778,
+    "ast_hash": "0987dc56d963302d5c6cd6036032fa0b",
     "semantic_hash": ""
   },
   "lib/uploads.js": {
@@ -126,9 +126,9 @@
     "semantic_hash": ""
   },
   "public/app.js": {
-    "mtime": 1798652128.260833,
-    "seen": 1798652137.5645218,
-    "ast_hash": "16384ac0050c5b25d5632d79b43f3450",
+    "mtime": 1798710327.5827408,
+    "seen": 1798710335.8676205,
+    "ast_hash": "b6db3d9effbc52576eb4c19fed2b4d1c",
     "semantic_hash": ""
   },
   "public/oauth-complete.js": {
@@ -150,15 +150,15 @@
     "semantic_hash": ""
   },
   "test/database.test.js": {
-    "mtime": 1798641638.5300076,
-    "seen": 1798641676.7163372,
-    "ast_hash": "06e360dcb00f80badb0fedbea6b95697",
+    "mtime": 1798706285.9847257,
+    "seen": 1798706321.517646,
+    "ast_hash": "3889a2349c37ae8443e7ef19bc7c8a5b",
     "semantic_hash": ""
   },
   "test/home-webhook.test.js": {
-    "mtime": 1798109129.897496,
-    "seen": 1798109207.8090475,
-    "ast_hash": "84ae7660199901926f6648ae782ee1a5",
+    "mtime": 1798704984.7310493,
+    "seen": 1798705021.303525,
+    "ast_hash": "cd41f45e7f2c80029a4e24208de56e04",
     "semantic_hash": ""
   },
   "test/publishing.test.js": {
@@ -168,16 +168,16 @@
     "semantic_hash": ""
   },
   "test/relay.test.js": {
-    "mtime": 1798650532.7969148,
-    "seen": 1798650553.2579272,
-    "ast_hash": "a2edfd9f0eee9ab0168f48188e3b8792",
+    "mtime": 1798708803.5489576,
+    "seen": 1798708831.3372512,
+    "ast_hash": "7cd336b31fe6226f1418483240562de0",
     "semantic_hash": ""
   },
   "test/reward-profiles.test.js": {
-    "mtime": 1794991216.3908567,
-    "seen": 1795186303.7800198,
-    "ast_hash": "74424f9347e1c62f24cad8bd234bc889",
-    "semantic_hash": "74424f9347e1c62f24cad8bd234bc889"
+    "mtime": 1798704984.9667156,
+    "seen": 1798705021.3035314,
+    "ast_hash": "288328b984a795574230b03c780f5a0f",
+    "semantic_hash": ""
   },
   "test/shorts.test.js": {
     "mtime": 1795179367.2303798,
@@ -186,10 +186,10 @@
     "semantic_hash": "f52189c71eb1961e9f28daa1790340a2"
   },
   "test/worker-protocol.test.js": {
-    "mtime": 1794991343.2802763,
-    "seen": 1795186303.7808354,
-    "ast_hash": "a532b84befe9f302847ab03780a7fdf3",
-    "semantic_hash": "a532b84befe9f302847ab03780a7fdf3"
+    "mtime": 1798704985.4745035,
+    "seen": 1798705021.3035352,
+    "ast_hash": "cb66106684ddb7da39e6c71c32cc92e9",
+    "semantic_hash": ""
   },
   "test/youtube-client.test.js": {
     "mtime": 1795272061.1806166,
@@ -228,9 +228,9 @@
     "semantic_hash": ""
   },
   "public/index.html": {
-    "mtime": 1795765624.0874832,
-    "seen": 1795765692.2586186,
-    "ast_hash": "b7528fc5b2895faee073fc667ce615fc",
+    "mtime": 1798705417.671953,
+    "seen": 1798705443.1313965,
+    "ast_hash": "9717e81c26b24f3eeedbf64a9ad685f3",
     "semantic_hash": ""
   },
   "public/oauth-complete.html": {
@@ -288,15 +288,15 @@
     "semantic_hash": ""
   },
   "lib/relay/admin.js": {
-    "mtime": 1798641524.254592,
-    "seen": 1798641676.7162552,
-    "ast_hash": "d63590376000f6d994e3158f778c774b",
+    "mtime": 1798705863.78095,
+    "seen": 1798705881.8792577,
+    "ast_hash": "c55244610c767c70d20daab04e2f037c",
     "semantic_hash": ""
   },
   "lib/relay/cron.js": {
-    "mtime": 1798015750.7727613,
-    "seen": 1798015804.5584877,
-    "ast_hash": "303ac6539ce063bb3a67269857925fb0",
+    "mtime": 1798708767.5160027,
+    "seen": 1798708831.3371453,
+    "ast_hash": "c3db160dd8e78d6948cc38d98d21ce60",
     "semantic_hash": ""
   },
   "lib/relay/shared.js": {
@@ -306,9 +306,9 @@
     "semantic_hash": ""
   },
   "lib/relay/videos.js": {
-    "mtime": 1798640595.150011,
-    "seen": 1798640648.8632886,
-    "ast_hash": "a4b3ba5332aa87ba885621c29ccd8e8d",
+    "mtime": 1798708767.7156744,
+    "seen": 1798708831.3371532,
+    "ast_hash": "26fb0ba03d05b053dfe50802b77369fa",
     "semantic_hash": ""
   },
   "mermaid-diagram.svg": {
@@ -363,6 +363,12 @@
     "mtime": 1798641361.3723805,
     "seen": 1798641496.5855036,
     "ast_hash": "49b62706c49416e2f6497fa10dd36748",
+    "semantic_hash": ""
+  },
+  "lib/account-id.js": {
+    "mtime": 1798704967.1898043,
+    "seen": 1798705021.30345,
+    "ast_hash": "dbce10360b808d17b825137794e5a68b",
     "semantic_hash": ""
   },
   "package-lock.json": {
